@@ -1,9 +1,10 @@
 use anchor_lang::prelude::*;
-use crate::error::{ErrorCode};
+//use crate::error::{ErrorCode};
 
 /// Global configuration for the Intra-Pool Arbitrage Platform
 /// Controls platform-wide parameters and administrative settings
 #[account]
+#[derive(InitSpace)]
 pub struct GlobalConfig {
     /// Platform fee percentage in basis points (0.01% increments)
     /// Allows flexible fee adjustment without code modifications
@@ -20,16 +21,14 @@ pub struct GlobalConfig {
     /// Prevents executing trades with negligible returns
     pub min_profit_threshold: u64,
     
-    /// Amount to tip Jito validators for priority transaction execution
-    pub jito_tip: u64,
-    
     /// Treasury PDA bump seed for deriving the address
-    pub treasury_bump: u8,
+    //pub treasury_bump: u8,
     
     /// This account's bump seed for verification
-    pub bump: u8,
+    pub global_config_bump: u8,
 }
 
+/* 
 impl GlobalConfig {
     /// Calculate the total size needed for this account
     /// Includes 8 bytes for the account discriminator + size of each field
@@ -96,4 +95,4 @@ pub struct GlobalConfigSnapshot {
     pub max_retries: u8,
     pub min_profit_threshold: u64,
     pub jito_tip: u64,
-}
+}*/

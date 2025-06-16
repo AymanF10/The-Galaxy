@@ -7,6 +7,18 @@ pub enum ErrorCode {
     // Ownership and Access Errors
     #[msg("Invalid account owner: Operation not permitted")]
     InvalidOwner,
+
+    #[msg("Only Admin Can Call This Instruction")]
+    OnlyAdmin,
+
+    #[msg("Token Mint Are Different. Ensure Same")]
+    TokenMismatch,
+
+    #[msg("Specified Strategy Vault Is Disabled")]
+    InactiveStrategy,
+
+    #[msg("Cannot Withdraw From Strategy Vault During Delegation")]
+    VaultInDelegation,
     
     #[msg("Unauthorized access: User lacks required permissions")]
     Unauthorized,

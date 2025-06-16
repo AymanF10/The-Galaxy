@@ -1,22 +1,20 @@
 use anchor_lang::prelude::*;
-use anchor_spl::token_interface::{Mint, TokenAccount, TransferChecked, transfer_checked, Token2022};
+use anchor_spl::token_interface::{Mint, TokenAccount, TransferChecked, transfer_checked, TokenInterface};
 use anchor_lang::prelude::InterfaceAccount;
 use crate::state::{GlobalConfig, StrategyVault, TreasuryVault};
 use crate::error::ErrorCode;
-use anchor_lang::solana_program::clock::Clock;
+//use anchor_lang::solana_program::clock::Clock;
 
-// This struct defines the accounts required for transferring profits from the strategy vault to the treasury
-// It handles moving profits after a successful arbitrage trade to secure them for later distribution
+// todo!() HANDLES CLAIM LOGIC LATER; NEEDS MORE RESEARCH
+// This struct defines the accounts required for claiming profits from Treasury Vault
 #[derive(Accounts)]
 #[instruction(amount: u64)]
-pub struct TransferProfit<'info> {
-    // The admin user who is transferring profits
-    // Must sign the transaction to authorize the transfer
-    // Only the admin can transfer profits to ensure security
+pub struct ClaimProfit<'info> {
+    // The depositor who is claiming profits
     #[account(mut)]
-    pub admin: Signer<'info>,
+    pub depositor: Signer<'info>,
 
-    // The global configuration account
+    /*  The global configuration account
     // Contains platform-wide settings and admin authority
     // Used to verify the admin's authority to transfer profits
     #[account(
@@ -24,14 +22,13 @@ pub struct TransferProfit<'info> {
         bump = global_config.bump,
         constraint = global_config.admin == admin.key() @ ErrorCode::Unauthorized,
     )]
-    pub global_config: Account<'info, GlobalConfig>,
+    pub global_config: Account<'info, GlobalConfig>,*/
 
     // The token mint of the profit being transferred
     // Used to ensure all accounts are for the same token
     pub token_mint: InterfaceAccount<'info, Mint>,
 
-    // The strategy vault from which profits will be transferred
-    // This is the source of the profits from successful arbitrage
+    // The treasury vault is what would hold generated profits
     #[account(
         mut,
         seeds = [b"strategy_vault", token_mint.key().as_ref()],
