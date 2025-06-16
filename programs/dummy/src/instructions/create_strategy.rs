@@ -1,25 +1,24 @@
-// An administrative instruction to initialize a new StrategyVault. This allows for the future possibility of running multiple, concurrent arbitrage strategies, each with its own vault
-
 use anchor_lang::prelude::*;
 use anchor_spl::{associated_token::AssociatedToken ,token_interface::{Mint, TokenAccount, TokenInterface}};
 
 use crate::state::{GlobalConfig, StrategyVault, Administrator};
 use crate::error::ErrorCode;
 
-// This struct defines the accounts required for creating a new strategy vault
-// It handles initializing a new arbitrage strategy with specific parameters
-// and creates the necessary token accounts for holding deposited funds
+/// Accounts required for creating a new trading strategy
+/// Sets up a strategy vault with specific risk parameters
 #[derive(Accounts)]
 #[instruction(risk_level: u8)]
 pub struct CreateStrategy<'info> {
-    // The admin user who is creating the strategy
-    // Must sign the transaction and must be the authorized admin
+    /// The admin creating the strategy
+    /// Must be in the administrators list
     #[account(
         mut,
         constraint = admins.administrators.contains(&admin.key()) @ErrorCode::OnlyAdmin,
     )]
     pub admin: Signer<'info>,
 
+    /// The administrator account containing authorized admins
+    /// Used to verify the signer has admin privileges
     #[account(
         mut,
         seeds = [b"administrators"],
@@ -27,9 +26,8 @@ pub struct CreateStrategy<'info> {
     )]
     pub admins: Account<'info, Administrator>,
 
-    // The global configuration account
-    // Contains platform-wide settings and admin authority
-    // Used to verify the admin's authority to create strategies
+    /// The global configuration account
+    /// Contains platform-wide settings
     #[account(
         seeds = [b"global_config"],
         bump = global_config.global_config_bump,
@@ -37,13 +35,12 @@ pub struct CreateStrategy<'info> {
     )]
     pub global_config: Account<'info, GlobalConfig>,
 
-    // The deposit token mint
-    // This is the token that users will deposit into the strategy
+    /// The token mint that will be used for this strategy
+    /// Determines which token can be deposited and traded
     pub deposit_token_mint: InterfaceAccount<'info, Mint>,
 
-    // The strategy vault PDA to be created
-    // This account will store the strategy parameters
-    // Uses the deposit token mint as a seed for uniqueness
+    /// The strategy vault account being created
+    /// Stores strategy-specific parameters and state
     #[account(
         init,
         payer = admin,
@@ -52,27 +49,9 @@ pub struct CreateStrategy<'info> {
         bump,// !note will be delegated to ER
     )]
     pub strategy_vault: Account<'info, StrategyVault>,
-/* 
-    #[account(
-        init,
-        payer = admin,
-        space = 8 + TreasuryVault::INIT_SPACE,
-        seeds = [b"treasury_vault", deposit_token_mint.key().as_ref()],
-        bump,// ! note will be delegated to ER
-    )]
-    pub treasury_vault: Account<'info, TreasuryVault>,*/
 
-    /*  The PDA that will have authority over the vault token account
-    // This PDA can sign for token transfers from the vault
-    /// CHECK: This is a PDA derived from the strategy vault
-    #[account(
-        seeds = [b"strategy_authority", strategy_vault.key().as_ref()],
-        bump,
-    )]
-    pub strategy_vault_authority: UncheckedAccount<'info>,*/
-
-    // The token account that will hold the deposited tokens
-    // Initialized here and owned by the strategy_vault_authority PDA
+    /// The token account owned by the strategy vault
+    /// Holds deposited tokens for trading
     #[account(
         init,
         payer = admin,
@@ -81,19 +60,18 @@ pub struct CreateStrategy<'info> {
     )]
     pub vault_token_account: InterfaceAccount<'info, TokenAccount>,
 
-    // Required programs
-    // The token program for token operations
+    /// Required for token operations
     pub token_program: Interface<'info, TokenInterface>,
-    // The associated token program for creating token accounts
+    
+    /// Required for creating associated token accounts
     pub associated_token_program: Program<'info, AssociatedToken>,
-    // The system program for creating accounts
+    
+    /// Required by Solana for creating new accounts
     pub system_program: Program<'info, System>,
-    // The rent sysvar for rent-exempt checks
-    //pub rent: Sysvar<'info, Rent>,
 }
 
-// Implementation of the create strategy instruction
-// This function handles the logic for initializing a new arbitrage strategy
+/// Initialize a new trading strategy with specified risk level
+/// Creates a strategy vault and associated token account
 pub fn init_strategy(
     ctx: Context<CreateStrategy>,
     risk_level: u8,
@@ -110,10 +88,6 @@ pub fn init_strategy(
         strategy_vault_bump: ctx.bumps.strategy_vault
     });
 
-    
-    // Emit an event for the strategy creation for transparency and tracking
-    // This provides an on-chain record of the strategy creation
-    // Can be used by frontends to show available strategies
     emit!(StrategyCreatedEvent {
         strategy_vault: ctx.accounts.strategy_vault.key(),
         deposit_token_mint: ctx.accounts.deposit_token_mint.key(),
@@ -124,21 +98,19 @@ pub fn init_strategy(
     Ok(())
 }
 
-// Event emitted when a strategy is created
-// This creates an on-chain record of the strategy creation
+/// Event emitted when a new strategy is created
+/// Records the strategy parameters and creation time
 #[event]
 pub struct StrategyCreatedEvent {
-    // The address of the created strategy vault
-    // Indexed for efficient filtering in event queries
+    /// The public key of the created strategy vault
     pub strategy_vault: Pubkey,
     
-    // The deposit token mint
-    // Indexed for efficient filtering by token type
+    /// The token mint used for this strategy
     pub deposit_token_mint: Pubkey,
     
+    /// The risk level of the strategy
     pub risk_level: u8,
     
-    // The timestamp when the strategy was created
-    // Unix timestamp in seconds
+    /// Timestamp when the strategy was created
     pub created_at: i64,
 }

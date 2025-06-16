@@ -1,6 +1,8 @@
 use anchor_lang::prelude::*;
-// Import the ephemeral rollups SDK which allows for improved efficiency in certain Solana transaction types
+/// Import the ephemeral rollups SDK which allows for improved efficiency in certain Solana transaction types
+/// Enables optimized transaction processing for arbitrage operations
 use ephemeral_rollups_sdk::anchor::ephemeral;
+
 
 pub mod constants;   
 pub mod error;        
@@ -15,13 +17,14 @@ pub use error::*;
 
 declare_id!("8LTncTFq6FgFw2n5oNJDZdBqWBfU7PZHDAk9ZzZ6kucW");
 
+
 #[program]
 pub mod dummy {
     use super::*;
 
-    // Initialize The Administrators
+    /// Initialize the administrator account with the first admin
+    /// This must be called before other initialization steps
     pub fn init_admins(ctx: Context<AdminInfo>, admin_pubkey: Pubkey) -> Result<()> {
-
         instructions::initialize_administrators(ctx, admin_pubkey)?;
         Ok(())
     }
@@ -45,6 +48,7 @@ pub mod dummy {
     }
 
     /// Create a new trading strategy with specified parameters
+    /// Each strategy has its own risk profile and capital pool
     pub fn create_strategy(
         ctx: Context<CreateStrategy>,
         risk_level: u8,
@@ -57,6 +61,8 @@ pub mod dummy {
         Ok(())
     }
 
+    /// Allow users to deposit funds into a strategy
+    /// Users can contribute capital to participate in trading strategies
     pub fn user_deposit(ctx: Context<UserDeposit>, amount: u64) -> Result<()> {
         instructions::create_deposit(ctx, amount)?;
 
@@ -64,6 +70,7 @@ pub mod dummy {
     }
 
     /// Allow users to withdraw their funds from a strategy
+    /// Users can retrieve their capital when not in active trading
     pub fn user_withdraw(ctx: Context<UserDeposit>, amount: u64) -> Result<()> {
         instructions::withdraw(ctx, amount)?;
         
