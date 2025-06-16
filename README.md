@@ -4,11 +4,12 @@
 
 ```mermaid
 flowchart TD
-    A[User] --> B[Initialize Platform]
-    A --> C[Create Strategy]
-    A --> D[Deposit Funds]
+    A[User] --> D[Deposit Funds]
     A --> E[Withdraw Funds]
-    A --> F[Transfer Profit]
+    
+    Admin[Admin] --> B[Initialize Platform]
+    Admin --> C[Create Strategy]
+    Admin --> F[Transfer Profit]
     
     B --> G[GlobalConfig PDA]
     C --> H[StrategyVault PDA]
@@ -92,6 +93,7 @@ classDiagram
 ```mermaid
 sequenceDiagram
     participant User
+    participant Admin
     participant Program
     participant GlobalConfig
     participant StrategyVault
@@ -99,11 +101,11 @@ sequenceDiagram
     participant TreasuryVault
     participant TokenAccounts
     
-    User->>Program: initialize(fee_bps, min_profit_threshold, jito_tip, max_retries)
+    Admin->>Program: initialize(fee_bps, min_profit_threshold, jito_tip, max_retries)
     Program->>GlobalConfig: Create PDA & Initialize
     Program->>TreasuryVault: Create PDA & Initialize
     
-    User->>Program: create_strategy(frequency_sec, duration_sec, percentage_hedge_bps, etc.)
+    Admin->>Program: create_strategy(frequency_sec, duration_sec, percentage_hedge_bps, etc.)
     Program->>StrategyVault: Create PDA & Initialize
     
     User->>Program: user_deposit(amount)
@@ -118,9 +120,9 @@ sequenceDiagram
     Program->>StrategyVault: Update total capital
     Program->>User: Emit WithdrawEvent
     
-    User->>Program: transfer_profit(amount)
+    Admin->>Program: transfer_profit(amount)
     Program->>StrategyVault: Deduct profit
     Program->>TokenAccounts: Transfer tokens from strategy to treasury
     Program->>TreasuryVault: Add profit
-    Program->>User: Emit ProfitTransferEvent
+    Program->>Admin: Emit ProfitTransferEvent
 ```
