@@ -1,5 +1,3 @@
-// Import the Anchor framework which provides a simplified way to write
-// secure and verifiable Solana smart contracts
 use anchor_lang::prelude::*;
 // Import the ephemeral rollups SDK which allows for improved efficiency in certain Solana transaction types
 use ephemeral_rollups_sdk::anchor::ephemeral;
