@@ -80,37 +80,35 @@ classDiagram
 ## Transaction Flow
 
 ```mermaid
-sequenceDiagram
-    participant User
-    participant Admin
-    participant Program
-    participant Administrator
-    participant GlobalConfig
-    participant StrategyVault
-    participant DepositorAccount
-    participant TreasuryVault
-    participant TokenAccounts
+flowchart TD
+    User --> Deposit[user_deposit]
+    User --> Withdraw[user_withdraw]
     
-    Admin->>Program: init_admins(admin_pubkey)
-    Program->>Administrator: Create PDA & Initialize
+    Admin --> InitAdmins[init_admins]
+    Admin --> InitConfig[init_config_treasury]
+    Admin --> CreateStrategy[create_strategy]
     
-    Admin->>Program: init_config_treasury(fee_bps, min_profit_threshold, max_retries)
-    Program->>GlobalConfig: Create PDA & Initialize
-    Program->>TreasuryVault: Create PDA & Initialize
+    InitAdmins --> Administrator[Administrator PDA]
+    InitConfig --> GlobalConfig[GlobalConfig PDA]
+    InitConfig --> TreasuryVault[TreasuryVault PDA]
+    CreateStrategy --> StrategyVault[StrategyVault PDA]
+    CreateStrategy --> VaultToken[Vault Token Account]
     
-    Admin->>Program: create_strategy(risk_level)
-    Program->>StrategyVault: Create PDA & Initialize
-    Program->>TokenAccounts: Create Vault Token Account
+    Deposit --> DepositorAccount[DepositorAccount PDA]
+    Deposit --> TokenTransferD[Transfer Tokens to Vault]
+    Deposit --> UpdateVaultD[Update Strategy Vault]
+    Deposit --> DepositEvent[Emit DepositEvent]
     
-    User->>Program: user_deposit(amount)
-    Program->>DepositorAccount: Create/Update PDA
-    Program->>TokenAccounts: Transfer tokens from user to vault
-    Program->>StrategyVault: Update total_deposits
-    Program->>User: Emit DepositEvent
+    Withdraw --> UpdateDepositor[Update Depositor Balance]
+    Withdraw --> TokenTransferW[Transfer Tokens to User]
+    Withdraw --> UpdateVaultW[Update Strategy Vault]
+    Withdraw --> WithdrawEvent[Emit WithdrawEvent]
     
-    User->>Program: user_withdraw(amount)
-    Program->>DepositorAccount: Update balance
-    Program->>TokenAccounts: Transfer tokens from vault to user
-    Program->>StrategyVault: Update total_deposits
-    Program->>User: Emit WithdrawEvent
+    subgraph "Transaction Flow"
+        InitAdmins
+        InitConfig
+        CreateStrategy
+        Deposit
+        Withdraw
+    end
 ```
