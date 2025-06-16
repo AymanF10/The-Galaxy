@@ -1,66 +1,103 @@
-//This file will contain the StrategyVault struct. This account is central to the arbitrage execution, holding the working capital and tracking trade performance
+//! StrategyVault Account Definition
+//! 
+//! This file defines the StrategyVault struct, which is a central account in the arbitrage platform.
+//! It stores all parameters related to an arbitrage strategy and tracks its performance metrics.
+//! Each strategy has its own StrategyVault instance with unique configuration and capital.
 
 use anchor_lang::prelude::*;
 
-// This struct defines the StrategyVault which is central to arbitrage execution
-// It holds the working capital and tracks trade performance
+/// StrategyVault is the core account for storing strategy parameters and execution state
+/// Each strategy operates independently with its own risk parameters, tokens, and timing rules
 #[account]
 pub struct StrategyVault {
-    // Frequency of strategy execution in seconds
+    /// How frequently the strategy should execute trades (in seconds)
+    /// Lower values mean more frequent trading attempts
     pub frequency_sec: u64,
     
-    // Duration for which this strategy should run in seconds
+    /// Total duration for which this strategy should remain active (in seconds)
+    /// After this period expires, the strategy will no longer execute trades
     pub duration_sec: u64,
     
-    // Mint address of the token being deposited
+    /// The token mint address for the primary deposit token
+    /// Users deposit this token as capital for the strategy to use
     pub deposit_token_mint: Pubkey,
     
-    // Mint address of the token being hedged against
+    /// The token mint address for the hedging token
+    /// The strategy trades between deposit_token and this token
     pub hedged_token_mint: Pubkey,
     
-    // Percentage to hedge in basis points (1/100 of a percent)
+    /// Percentage of capital to allocate for hedging in basis points
+    /// 10000 basis points = 100%, so 5000 would represent 50% of capital
     pub percentage_hedge_bps: u64,
     
-    // AMM to buy from
+    /// Address of the AMM (Automated Market Maker) to buy tokens from
+    /// The strategy will purchase hedged_token from this AMM
     pub buy_amm_key: Pubkey,
     
-    // AMM to sell to
+    /// Address of the AMM (Automated Market Maker) to sell tokens to
+    /// The strategy will sell hedged_token to this AMM
     pub sell_amm_key: Pubkey,
     
-    // Optional risk parameters
-    // Stop loss limit in basis points
+    /// Risk management: Stop loss threshold in basis points
+    /// If losses exceed this percentage, trading halts to prevent further losses
     pub stop_loss_limit: u64,
     
-    // Acceptable price range for execution in basis points
+    /// Risk management: Maximum acceptable price deviation in basis points
+    /// Trades won't execute if price movements exceed this threshold
     pub price_range: u64,
     
-    // Delay before retrying after a failure (in seconds)
+    /// Retry mechanism: Delay between operation attempts after failure (in seconds)
+    /// Implements exponential backoff for resilience
     pub back_off_delay: u64,
     
-    // Number of retries after backing off
+    /// Retry mechanism: Maximum number of retry attempts after a failure
+    /// Prevents endless retrying of failed operations
     pub back_off_retry: u64,
     
-    // Total capital currently in this vault
+    /// Total amount of deposit tokens currently managed by this strategy
+    /// Updated on deposits, withdrawals, and after trades
     pub total_capital: u64,
     
-    // Profit/loss from the last executed trade (negative for loss)
+    /// Profit or loss from the most recent trade execution
+    /// Positive for profit, negative for loss (in deposit_token units)
     pub last_trade_profit: i64,
     
-    // Total number of trades executed using this strategy
+    /// Counter for total number of trades executed by this strategy
+    /// Used for analytics and performance tracking
     pub total_trades_executed: u64,
     
-    // Timestamp when this strategy was created
+    /// Unix timestamp (in seconds) when this strategy was created
+    /// Used to track the strategy's age and performance over time
     pub created_at: i64,
     
-    // Timestamp of the last trade execution
+    /// Unix timestamp (in seconds) of the most recent trade execution
+    /// Used to determine when the next trade should be executed
     pub last_execution_time: i64,
     
-    // Bump seed for this PDA
+    /// Bump seed value for this PDA (Program Derived Address)
+    /// Required for address derivation and signing operations
     pub bump: u8,
 }
 
 impl StrategyVault {
-    // Calculate the total size needed for this account
-    // 8 bytes for the account discriminator + size of each field
+    /// Calculate the exact storage space needed for this account
+    /// Anchor uses this to allocate the correct amount of account space
+    /// 8 bytes for the account discriminator + the sum of all field sizes
     pub const LEN: usize = 8 + 8 + 8 + 32 + 32 + 8 + 32 + 32 + 8 + 8 + 8 + 8 + 8 + 8 + 8 + 8 + 8 + 1;
+    
+    /// Checks if the strategy is due for execution based on frequency and last execution time
+    /// @param current_time: The current unix timestamp
+    /// @return: true if the strategy should execute now, false otherwise
+    pub fn should_execute(&self, current_time: i64) -> bool {
+        // If never executed or enough time has passed since last execution
+        self.last_execution_time == 0 || 
+            (current_time - self.last_execution_time) >= self.frequency_sec as i64
+    }
+    
+    /// Checks if the strategy is still within its active duration period
+    /// @param current_time: The current unix timestamp
+    /// @return: true if the strategy is still active, false if expired
+    pub fn is_active(&self, current_time: i64) -> bool {
+        current_time <= self.created_at + self.duration_sec as i64
+    }
 }

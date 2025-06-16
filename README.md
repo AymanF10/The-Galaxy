@@ -13,8 +13,10 @@ flowchart TD
     B --> G[GlobalConfig PDA]
     C --> H[StrategyVault PDA]
     D --> I[DepositorAccount PDA]
+    D --> H
     E --> I
     F --> J[TreasuryVault PDA]
+    F --> H
     
     subgraph "Core Platform Components"
         G --> K[Platform Parameters]
@@ -44,24 +46,39 @@ classDiagram
         +u64 frequency_sec
         +u64 duration_sec
         +u64 percentage_hedge_bps
+        +Pubkey buy_amm_key
+        +Pubkey sell_amm_key
         +u64 stop_loss_limit
         +u64 price_range
         +u64 back_off_delay
         +u64 back_off_retry
+        +u64 total_capital
+        +i64 last_trade_profit
+        +u64 total_trades_executed
+        +i64 created_at
+        +i64 last_execution_time
         +u8 bump
     }
     
     class DepositorAccount {
         +Pubkey owner
-        +Pubkey strategy_vault
+        +Pubkey token_mint
         +u64 amount_deposited
+        +u64 total_profits_earned
+        +u64 total_withdrawn
+        +i64 initial_deposit_time
         +i64 last_deposit_time
+        +i64 last_withdrawal_time
+        +i64 last_profit_distribution_time
         +u8 bump
     }
     
     class TreasuryVault {
         +Pubkey admin
         +u64 total_profits_secured
+        +u64 total_profits_distributed
+        +u64 total_successful_trades
+        +i64 last_distribution_time
         +u8 bump
     }
     
@@ -80,22 +97,30 @@ sequenceDiagram
     participant StrategyVault
     participant DepositorAccount
     participant TreasuryVault
+    participant TokenAccounts
     
     User->>Program: initialize(fee_bps, min_profit_threshold, jito_tip, max_retries)
     Program->>GlobalConfig: Create PDA & Initialize
+    Program->>TreasuryVault: Create PDA & Initialize
     
     User->>Program: create_strategy(frequency_sec, duration_sec, percentage_hedge_bps, etc.)
     Program->>StrategyVault: Create PDA & Initialize
     
     User->>Program: user_deposit(amount)
     Program->>DepositorAccount: Create/Update PDA
+    Program->>TokenAccounts: Transfer tokens from user to vault
     Program->>StrategyVault: Update total capital
+    Program->>User: Emit DepositEvent
     
     User->>Program: user_withdraw(amount)
     Program->>DepositorAccount: Update balance
-    Program->>User: Return funds
+    Program->>TokenAccounts: Transfer tokens from vault to user
+    Program->>StrategyVault: Update total capital
+    Program->>User: Emit WithdrawEvent
     
     User->>Program: transfer_profit(amount)
     Program->>StrategyVault: Deduct profit
+    Program->>TokenAccounts: Transfer tokens from strategy to treasury
     Program->>TreasuryVault: Add profit
+    Program->>User: Emit ProfitTransferEvent
 ```
