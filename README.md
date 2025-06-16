@@ -1,4 +1,4 @@
-# Turbin3: Intra-Pool Arbitrage Platform
+# Intra-Pool Arbitrage Platform
 
 ## Platform Architecture
 
