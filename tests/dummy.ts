@@ -30,6 +30,7 @@ describe("Intra-Pool Arbitrage Platform", () => {
   const treasuryPDA = PublicKey.findProgramAddressSync(
     [Buffer.from("treasury_vault")],
     program.programId
+    
   )[0];
 
   // Mint and token accounts for testing deposits
