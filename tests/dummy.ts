@@ -14,7 +14,7 @@ import {
 import { expect, assert } from "chai";
 import { publicKey } from "@coral-xyz/anchor/dist/cjs/utils";
 
-describe("dummy", () => {
+describe("Intra-Pool Arbitrage Platform", () => {
   // Configure the client to use the local cluster.
   const provider = anchor.AnchorProvider.env();
   anchor.setProvider(provider);

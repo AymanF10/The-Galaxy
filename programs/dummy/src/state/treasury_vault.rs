@@ -1,26 +1,26 @@
 use anchor_lang::prelude::*;
 
-// This struct defines the TreasuryVault which secures all profits on the base layer
-// before they are distributed to depositors
+/// Treasury vault for managing platform profits and distributions
+/// Centralizes profit collection and distribution to stakeholders
 #[account]
 #[derive(InitSpace)]
 pub struct TreasuryVault {
-    // The admin authority that can manage this vault
+    /// The admin public key authorized to manage treasury operations
+    /// Controls profit distribution and treasury management
     pub treasury_admin: Pubkey,
     
-    // Total profits secured in this vault across all tokens
-    // This is a running total of all profits ever collected
+    /// Total amount of profits secured by the platform
+    /// Tracks all profits ever generated across all strategies
     pub total_profits_secured: u64,
     
-    // Total amount of profits that have been distributed to depositors
+    /// Total amount of profits distributed to stakeholders
+    /// Tracks how much profit has been paid out
     pub total_profits_distributed: u64,
     
-    // Number of successful arbitrage trades that have contributed to this vault
-    //pub total_successful_trades: u64,
-    
-    // Timestamp of the last profit distribution
+    /// Timestamp of the last profit distribution
+    /// Used to schedule regular distributions
     pub last_distribution_time: i64,
     
-    // Bump seed for this PDA
+    /// This account's bump seed for PDA verification
     pub treasury_vault_bump: u8,
 }
