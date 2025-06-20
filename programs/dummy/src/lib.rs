@@ -61,18 +61,15 @@ pub mod dummy {
         Ok(())
     }
 
-    /// Allow users to deposit funds into a strategy
-    /// Users can contribute capital to participate in trading strategies
-    pub fn user_deposit(ctx: Context<UserDeposit>, amount: u64) -> Result<()> {
-        instructions::create_deposit(ctx, amount)?;
+    pub fn user_deposit(ctx: Context<UserDeposit>, risk_level: u8, amount: u64) -> Result<()> {
+        instructions::create_deposit(ctx, risk_level, amount)?;
 
         Ok(())
     }
 
     /// Allow users to withdraw their funds from a strategy
-    /// Users can retrieve their capital when not in active trading
-    pub fn user_withdraw(ctx: Context<UserDeposit>, amount: u64) -> Result<()> {
-        instructions::withdraw(ctx, amount)?;
+    pub fn user_withdraw(ctx: Context<UserDeposit>, risk_level: u8, amount: u64) -> Result<()> {
+        instructions::withdraw(ctx, risk_level, amount)?;
         
         Ok(())
     }
