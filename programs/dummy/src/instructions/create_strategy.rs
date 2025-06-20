@@ -76,8 +76,8 @@ pub struct CreateStrategy<'info> {
     #[account(
         init,
         payer = admin,
-        token::mint = deposit_token_mint,
-        token::authority = strategy_vault,
+        associated_token::mint = deposit_token_mint,
+        associated_token::authority = strategy_vault,
     )]
     pub vault_token_account: InterfaceAccount<'info, TokenAccount>,
 

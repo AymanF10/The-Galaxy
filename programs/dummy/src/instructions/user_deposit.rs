@@ -14,7 +14,7 @@ use crate::error::ErrorCode;
 // It handles depositing tokens from a user wallet into the strategy vault
 // and updates the user's depositor account record
 #[derive(Accounts)]
-#[instruction(token_to_deposit: Pubkey, risk_level: u8)]
+#[instruction(risk_level: u8)]
 pub struct UserDeposit<'info> {
     // The user who is depositing funds
     // Must sign the transaction to authorize token transfer
@@ -24,7 +24,7 @@ pub struct UserDeposit<'info> {
     // The token mint of the asset being deposited
     // Used to ensure all accounts are for the same token
     #[account(
-        constraint = deposit_token.key() == token_to_deposit @ErrorCode::TokenMismatch,
+        //constraint = deposit_token.key() == token_to_deposit @ErrorCode::TokenMismatch,
     )]
     pub deposit_token: InterfaceAccount<'info, Mint>,
 
@@ -46,7 +46,7 @@ pub struct UserDeposit<'info> {
         space = 8 + DepositorAccount::INIT_SPACE,
         // todo!() prolly needs to tie depositor_account to risk level so user can deposit into many
         // todo!() risk levels.... might not be needed as deposit_token is unique across each strategy vault
-        seeds = [b"depositor", depositor.key().as_ref(), token_to_deposit.key().as_ref()],
+        seeds = [b"depositor", depositor.key().as_ref(), deposit_token.key().as_ref()],
         bump,
     )]
     pub depositor_account: Account<'info, DepositorAccount>,
@@ -100,7 +100,7 @@ pub struct UserDeposit<'info> {
 
 // Implementation of the user deposit instruction
 // This function handles the logic for depositing tokens into the platform
-pub fn create_deposit(ctx: Context<UserDeposit>, /*risk_level: u8,*/ amount: u64) -> Result<()> {
+pub fn create_deposit(ctx: Context<UserDeposit>, risk_level: u8, amount: u64) -> Result<()> {
     
     let depositor_account_info = &mut ctx.accounts.depositor_account;
     let strategy_vault_info = &mut ctx.accounts.strategy_vault;
@@ -154,7 +154,7 @@ pub fn create_deposit(ctx: Context<UserDeposit>, /*risk_level: u8,*/ amount: u64
 }
 
 
-pub fn withdraw(ctx: Context<UserDeposit>, amount: u64) -> Result<()> {
+pub fn withdraw(ctx: Context<UserDeposit>, risk_level: u8, amount: u64) -> Result<()> {
     let strategy_vault_info = &mut ctx.accounts.strategy_vault;
     let depositor_account_info = &mut ctx.accounts.depositor_account;
     
@@ -186,8 +186,8 @@ pub fn withdraw(ctx: Context<UserDeposit>, amount: u64) -> Result<()> {
     // This allows the vault to authorize token transfers without requiring a private key
     let vault_authority_seeds = &[
         b"strategy_vault",
-        strategy_vault_info.to_account_info().key.as_ref(),
-        &strategy_vault_info.risk_level.to_be_bytes(),
+        strategy_vault_info.deposit_token_mint.as_ref(),
+        &risk_level.to_be_bytes(),
         &[strategy_vault_info.strategy_vault_bump],
     ];
     

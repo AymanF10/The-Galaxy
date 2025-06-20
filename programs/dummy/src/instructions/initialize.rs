@@ -39,16 +39,16 @@ pub struct Initialize<'info> {
     /// and perform administrative actions like transferring profits
     #[account(
         mut,
-        constraint = admins.administrators.contains(&admin.key()) @ErrorCode::OnlyAdmin,
+        constraint = administrators.administrators.contains(&admin.key()) @ErrorCode::OnlyAdmin,
     )]
     pub admin: Signer<'info>,
 
     #[account(
         mut,
         seeds = [b"administrators"],
-        bump = admins.administrators_bump,
+        bump = administrators.administrators_bump,
     )]
-    pub admins: Account<'info, Administrator>,
+    pub administrators: Account<'info, Administrator>,
 
     /// The global configuration PDA that stores platform-wide settings
     /// This is created using the "global_config" seed

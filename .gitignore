@@ -6,3 +6,4 @@ node_modules
 test-ledger
 .yarn
 DeParty.code-workspace
+*wallet.json
