@@ -15,7 +15,7 @@ pub use instructions::*;
 pub use error::*;
 
 
-declare_id!("8LTncTFq6FgFw2n5oNJDZdBqWBfU7PZHDAk9ZzZ6kucW");
+declare_id!("94J1bQPCAyoujZzsiALWCH12UQYSJEfq6neJDtbNHfW6");
 
 
 #[program]

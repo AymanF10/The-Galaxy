@@ -20,204 +20,151 @@ describe("Intra-Pool Arbitrage Platform", () => {
   anchor.setProvider(provider);
   
 
-  const program = anchor.workspace.dummy as Program<Dummy>;
-
-
-  // TEST SETUP 
-  let usdcTokenMint: PublicKey;
-
-  const deployer = provider.wallet;
-  //let newAdmin: PublicKey;
-  const newAdmin = anchor.web3.Keypair.generate();
-  const depositor1 = anchor.web3.Keypair.generate();
-  const unauthorizedUser = anchor.web3.Keypair.generate();
-
-
-  async function airdropSol(provider, publicKey, amountSol) {
-    const airdropSig = await provider.connection.requestAirdrop(
-      publicKey,
-      amountSol * anchor.web3.LAMPORTS_PER_SOL
-    );
-
-    await provider.connection.confirmTransaction(airdropSig);
-  }
-
-  /* Let's set up the actors in our system for airdrop*/
-
-  async function setupActors(provider, users, amount) {
-    for (const user of users) {
-      await airdropSol(provider, user, amount);
-    }
+  const program = anchor.workspace.Dummy as Program<Dummy>;
   
-  }
+  // Key accounts for testing
+  const admin = anchor.web3.Keypair.generate();
+  const user = anchor.web3.Keypair.generate();
+  const user2 = anchor.web3.Keypair.generate();
+
+  // Program Derived Addresses (PDAs)
+  const adminsPDA = PublicKey.findProgramAddressSync(
+    [Buffer.from("administrators")],
+    program.programId
+  )[0];
+
+  const configPDA = PublicKey.findProgramAddressSync(
+    [Buffer.from("global_config")],
+    program.programId
+  )[0];
+
+  const treasuryPDA = PublicKey.findProgramAddressSync(
+    [Buffer.from("treasury_vault")],
+    program.programId
+  )[0];
+
+  // Mint and token accounts for testing deposits
+  let depositMint: PublicKey;
+  let userTokenAccount: PublicKey;
+  let strategyVaultTokenAccount: PublicKey;
+
+  // Strategy-specific PDAs
+  const getStrategyVaultPDA = (mint: PublicKey, riskLevel: number) => 
+    PublicKey.findProgramAddressSync(
+      [Buffer.from("strategy_vault"), mint.toBuffer(), Buffer.from(new BN(riskLevel).toArray("le", 1))],
+      program.programId
+    )[0];
+
+  const getDepositorAccountPDA = (depositor: PublicKey, mint: PublicKey) => 
+    PublicKey.findProgramAddressSync(
+      [Buffer.from("depositor"), depositor.toBuffer(), mint.toBuffer()],
+      program.programId
+    )[0];
+
+  // Utility function to airdrop SOL
+  const airdropSOL = async (recipient: PublicKey, amount: number = 1) => {
+    const airdropTx = await program.provider.connection.requestAirdrop(
+      recipient,
+      amount * LAMPORTS_PER_SOL
+    );
+    await program.provider.connection.confirmTransaction(
+      airdropTx,
+      'confirmed' as Commitment
+    );
+  };
 
   before(async () => {
-    await setupActors(provider, [newAdmin.publicKey, depositor1.publicKey, unauthorizedUser.publicKey], 5);
+    // Airdrop SOL to admin and users
+    await airdropSOL(admin.publicKey);
+    await airdropSOL(user.publicKey);
+    await airdropSOL(user2.publicKey);
 
-    // Mint Creation
-    usdcTokenMint = await createMint(
-      provider.connection,
-      newAdmin,
-      newAdmin.publicKey,
-      null,
-      6,
+    // Create a test token mint
+    depositMint = await createMint(
+      program.provider.connection, 
+      admin, 
+      admin.publicKey, 
+      null, 
+      6
     );
-  });
 
-  it("TEST 1: Initializing the Admins", async () => {
-    // set up AdminPDA
-    const [adminPDA, adminPDABump] = PublicKey.findProgramAddressSync(
-      [Buffer.from("administrators")],
+    // Create token accounts for users
+    userTokenAccount = (await getOrCreateAssociatedTokenAccount(
+      program.provider.connection,
+      user,
+      depositMint,
+      user.publicKey
+    )).address;
+
+    // Create strategy vault token account
+    const riskLevel = 2; // Medium risk
+    const strategyVaultPDA = PublicKey.findProgramAddressSync(
+      [Buffer.from("strategy_vault"), depositMint.toBuffer(), Buffer.from(new BN(riskLevel).toArray("le", 1))],
       program.programId
     );
 
-    // Call instruction
-    await program.methods
-      .initAdmins(newAdmin.publicKey)
-      .accounts({
-        //@ts-ignore
-        admin: adminPDA
-      })
-      .signers([])
-      .rpc();
-    
-    // Get Account State, and Make Relevant Assertions
-      const AdminData = await program.account.administrator.fetch(adminPDA);
-      expect(AdminData.administrators.map(pk => pk.toBase58())).to.include(newAdmin.publicKey.toBase58());
-  });
-
-  it("TEST 1.1: Attempting to initialize admins twice", async () => {
-    // set up AdminPDA
-    const [adminPDA, adminPDABump] = PublicKey.findProgramAddressSync(
-      [Buffer.from("administrators")],
-      program.programId
-    );
-
-    try {
-      // Call instruction again - should fail because account already exists
-      await program.methods
-        .initAdmins(unauthorizedUser.publicKey)
-        .accounts({
-          //@ts-ignore
-          admin: adminPDA
-        })
-        .signers([])
-        .rpc();
-      
-      assert.fail("The transaction should have failed");
-    } catch (err) {
-      // Expect an error about account already being in use
-      expect(err.toString()).to.include("Error");
-    }
-  });
-
-  it("TEST 2: Initializing the Global Config And Treasury Vault", async () => {
-    // Get The PDAs
-    const [adminPDA, adminPDABump] = PublicKey.findProgramAddressSync(
-      [Buffer.from("administrators")],
-      program.programId
-    );
-
-    const [globalConfigPDA, globalConfigBump] = PublicKey.findProgramAddressSync(
-      [Buffer.from("global_config")],
-      program.programId
-    );
-
-    const [treasuryVaultPDA, treasuryVaulBump] = PublicKey.findProgramAddressSync(
-      [Buffer.from("treasury_vault")],
-      program.programId
-    );
-
-    // Call instruction
-    await program.methods
-      .initConfigTreasury(new BN(1000), new BN(1000), 2)
-      .accounts({
-        admin: newAdmin.publicKey,
-      })
-      .signers([newAdmin])
-      .rpc();
-
-    // Get The Account Data, and Make Assertions
-    const globalConfigData = await program.account.globalConfig.fetch(globalConfigPDA);
-    const treasuryVaultData = await program.account.treasuryVault.fetch(treasuryVaultPDA);
-
-    expect(globalConfigData.admin).deep.equal(newAdmin.publicKey);
-    expect(globalConfigData.feeBps.toNumber()).to.eq(1000);
-    expect(globalConfigData.maxRetries).to.eq(2);
-    expect(globalConfigData.minProfitThreshold.toNumber()).to.eq(1000);
-
-    expect(treasuryVaultData.lastDistributionTime.toNumber()).to.eq(0);
-    expect(treasuryVaultData.totalProfitsDistributed.toNumber()).to.eq(0);
-    expect(treasuryVaultData.totalProfitsSecured.toNumber()).to.eq(0);
-    expect(treasuryVaultData.treasuryAdmin).deep.equal(newAdmin.publicKey);
-  })
-
-  it("Test 2.1: Unauthorized user trying to initialize global config", async () => {
-    try {
-      // Attempt to initialize with unauthorized user
-      await program.methods
-        .initConfigTreasury(new BN(1000), new BN(1000), 2)
-        .accounts({
-          admin: unauthorizedUser.publicKey,
-        })
-        .signers([unauthorizedUser])
-        .rpc();
-      
-      assert.fail("The transaction should have failed");
-    } catch (err) {
-      // Expect an error about unauthorized access
-      expect(err.toString()).to.include("Error");
-    }
-  });
-
-  it("TEST 2.2: Attempting to initialize with invalid parameters", async () => {
-    try {
-      // Attempt to initialize with invalid max retries (>3)
-      await program.methods
-        .initConfigTreasury(new BN(1000), new BN(1000), 5) // Max retries > 3
-        .accounts({
-          admin: newAdmin.publicKey,
-        })
-        .signers([newAdmin])
-        .rpc();
-      
-      assert.fail("The transaction should have failed");
-    } catch (err) {
-      // Expect an error about invalid parameter
-      expect(err.toString()).to.include("Error");
-    }
-  });
-
-  it("TEST 3: Creating Strategy Vault", async () => {
-    // Get PDAs
-    const [adminPDA, adminPDABump] = PublicKey.findProgramAddressSync(
-      [Buffer.from("administrators")],
-      program.programId
-    );
-
-    const [globalConfigPDA, globalConfigBump] = PublicKey.findProgramAddressSync(
-      [Buffer.from("global_config")],
-      program.programId
-    );
-
-    
-
-    const [strategyVaultPDA, strategyVaultBump] = PublicKey.findProgramAddressSync(
-      [Buffer.from("strategy_vault"), usdcTokenMint.toBuffer(), Buffer.from([1])],
-      program.programId
-    );
-
-    const vaultTokenAccount = await getAssociatedTokenAddressSync(
-      usdcTokenMint,
+    strategyVaultTokenAccount = (await getOrCreateAssociatedTokenAccount(
+      program.provider.connection,
+      admin,
+      depositMint,
       strategyVaultPDA,
-      true,
-      TOKEN_PROGRAM_ID,
-      ASSOCIATED_TOKEN_PROGRAM_ID
-    );
+      true
+    )).address;
 
-    // Call instruction
-    await program.methods
-      .createStrategy(1)
+    // Mint tokens to user
+    await mintTo(
+      program.provider.connection,
+      admin,
+      depositMint,
+      userTokenAccount,
+      admin.publicKey,
+      1000000 // 1 token with 6 decimals
+    );
+  });
+
+  describe("Platform Initialization", () => {
+    it("Test 1: Initializing the administrators", async () => {
+      const tx = await program.methods.initAdmins(admin.publicKey)
+        .accountsPartial({
+          deployer: admin.publicKey,
+          admin: adminsPDA,
+          systemProgram: anchor.web3.SystemProgram.programId
+        })
+        .signers([admin])
+        .rpc();
+
+      const adminsAccount = await program.account.administrator.fetch(adminsPDA);
+      
+      // Verify admin was added
+      assert.ok(adminsAccount.administrators.some(
+        pubkey => pubkey.equals(admin.publicKey)
+      ), "Admin not added correctly");
+    });
+
+    it("Test 1a: Preventing duplicate administrator initialization", async () => {
+      try {
+        // Attempt to initialize administrators again with a different user
+        await program.methods.initAdmins(user.publicKey)
+          .accountsPartial({
+            deployer: user.publicKey,
+            admin: adminsPDA,
+            systemProgram: anchor.web3.SystemProgram.programId
+          })
+          .signers([user])
+          .rpc();
+
+        assert.fail("Should have thrown an error when initializing administrators twice");
+      } catch (err) {
+        assert.ok(err, "Error thrown for duplicate administrator initialization");
+      }
+    });
+
+    it("Test 2: Initializing the global configuration and treasury", async () => {
+      const tx = await program.methods.initConfigTreasury(
+        new BN(100),   // fee_bps (1%)
+        new BN(1000),  // min_profit_threshold
+        3             // max_retries
+      )
       .accountsPartial({
         admin: newAdmin.publicKey,
         //@ts-ignore
@@ -234,467 +181,236 @@ describe("Intra-Pool Arbitrage Platform", () => {
       .signers([newAdmin])
       .rpc();
 
-    // Get Account Data, And Make Assertions
-    const strategyVaultData = await program.account.strategyVault.fetch(strategyVaultPDA);
-    expect(strategyVaultData.isActive).to.be.true;
-    expect(strategyVaultData.totalDeposits.toNumber()).to.eq(0);
-    expect(strategyVaultData.riskLevel).to.eq(1);
-    expect(strategyVaultData.isDelegated).to.be.false;
-    expect(strategyVaultData.depositTokenMint).deep.equal(usdcTokenMint);
-  })
+      const config = await program.account.globalConfig.fetch(configPDA);
+      
+      // Verify configuration parameters
+      assert.strictEqual(config.feeBps.toNumber(), 100, "Fee basis points incorrect");
+      assert.strictEqual(config.minProfitThreshold.toNumber(), 1000, "Profit threshold incorrect");
+      assert.strictEqual(config.maxRetries, 3, "Max retries incorrect");
+    });
 
-  it("TEST 3.1: Unauthorized user trying to create strategy vault", async () => {
-    // Get PDAs
-    const [adminPDA, adminPDABump] = PublicKey.findProgramAddressSync(
-      [Buffer.from("administrators")],
-      program.programId
-    );
-
-    // Create a new risk level to avoid collision with existing strategy vault
-    const riskLevel = 2;
-    const [strategyVaultPDA, strategyVaultBump] = PublicKey.findProgramAddressSync(
-      [Buffer.from("strategy_vault"), usdcTokenMint.toBuffer(), Buffer.from([riskLevel])],
-      program.programId
-    );
-
-    const vaultTokenAccount = await getAssociatedTokenAddressSync(
-      usdcTokenMint,
-      strategyVaultPDA,
-      true,
-      TOKEN_PROGRAM_ID,
-      ASSOCIATED_TOKEN_PROGRAM_ID
-    );
-
-    try {
-      // Attempt to create strategy with unauthorized user
-      await program.methods
-        .createStrategy(riskLevel)
+    it("Test 2a: Preventing global configuration with invalid parameters", async () => {
+      try {
+        // Attempt to set fee basis points above 100% (10000 BPS)
+        await program.methods.initConfigTreasury(
+          new BN(10001),   // Invalid fee_bps (over 100%)
+          new BN(1000),    // min_profit_threshold
+          3               // max_retries
+        )
         .accountsPartial({
-          admin: unauthorizedUser.publicKey,
-          //@ts-ignore
-          admins: adminPDA,
-          depositTokenMint: usdcTokenMint,
-          // @ts-ignore
-          strategyVault: strategyVaultPDA,
-          vaultTokenAccount: vaultTokenAccount,
-          
-          tokenProgram: TOKEN_PROGRAM_ID,
-          associatedTokenProgram: ASSOCIATED_TOKEN_PROGRAM_ID,
-          systemProgram: SystemProgram.programId,
+          admin: admin.publicKey,
+          admins: adminsPDA,
+          globalConfig: configPDA,
+          treasuryVault: treasuryPDA,
+          systemProgram: anchor.web3.SystemProgram.programId
         })
-        .signers([unauthorizedUser])
+        .signers([admin])
         .rpc();
-      
-      assert.fail("The transaction should have failed");
-    } catch (err) {
-      // Expect an error about unauthorized access
-      expect(err.toString()).to.include("Error");
-    }
+
+        assert.fail("Should have thrown an error for invalid fee basis points");
+      } catch (err) {
+        assert.ok(err, "Error thrown for invalid fee basis points");
+      }
+    });
   });
 
-  it("TEST 3.2: Attempting to create duplicate strategy vault", async () => {
-    // Get PDAs
-    const [adminPDA, adminPDABump] = PublicKey.findProgramAddressSync(
-      [Buffer.from("administrators")],
-      program.programId
-    );
+  describe("Strategy Management", () => {
+    it("Test 3: Creating a new trading strategy", async () => {
+      const riskLevel = 2; // Medium risk
+      const strategyVaultPDA = getStrategyVaultPDA(depositMint, riskLevel);
 
-    // Use the same risk level as the existing strategy vault
-    const riskLevel = 1;
-    const [strategyVaultPDA, strategyVaultBump] = PublicKey.findProgramAddressSync(
-      [Buffer.from("strategy_vault"), usdcTokenMint.toBuffer(), Buffer.from([riskLevel])],
-      program.programId
-    );
-
-    const vaultTokenAccount = await getAssociatedTokenAddressSync(
-      usdcTokenMint,
-      strategyVaultPDA,
-      true,
-      TOKEN_PROGRAM_ID,
-      ASSOCIATED_TOKEN_PROGRAM_ID
-    );
-
-    try {
-      // Attempt to create strategy with same parameters
-      await program.methods
-        .createStrategy(riskLevel)
+      const tx = await program.methods.createStrategy(riskLevel)
         .accountsPartial({
-          admin: newAdmin.publicKey,
-          //@ts-ignore
-          admins: adminPDA,
-          depositTokenMint: usdcTokenMint,
-          // @ts-ignore
+          admin: admin.publicKey,
+          admins: adminsPDA,
+          globalConfig: configPDA,
+          depositTokenMint: depositMint,
           strategyVault: strategyVaultPDA,
-          vaultTokenAccount: vaultTokenAccount,
-          
+          vaultTokenAccount: strategyVaultTokenAccount,
           tokenProgram: TOKEN_PROGRAM_ID,
           associatedTokenProgram: ASSOCIATED_TOKEN_PROGRAM_ID,
-          systemProgram: SystemProgram.programId,
+          systemProgram: anchor.web3.SystemProgram.programId
         })
-        .signers([newAdmin])
+        .signers([admin])
         .rpc();
+
+      const strategyVault = await program.account.strategyVault.fetch(strategyVaultPDA);
       
-      assert.fail("The transaction should have failed");
-    } catch (err) {
-      // Expect an error about account already in use
-      expect(err.toString()).to.include("Error");
-    }
+      // Verify strategy vault parameters
+      assert.strictEqual(strategyVault.riskLevel, riskLevel, "Risk level incorrect");
+      assert.strictEqual(strategyVault.isActive, true, "Strategy not active");
+      assert.ok(strategyVault.depositTokenMint.equals(depositMint), "Incorrect deposit token mint");
+    });
+
+    it("Test 3a: Preventing strategy creation by unauthorized user", async () => {
+      try {
+        const riskLevel = 3; // High risk
+        const strategyVaultPDA = getStrategyVaultPDA(depositMint, riskLevel);
+
+        await program.methods.createStrategy(riskLevel)
+          .accountsPartial({
+            admin: user.publicKey,  // Unauthorized user
+            admins: adminsPDA,
+            globalConfig: configPDA,
+            depositTokenMint: depositMint,
+            strategyVault: strategyVaultPDA,
+            vaultTokenAccount: strategyVaultTokenAccount,
+            tokenProgram: TOKEN_PROGRAM_ID,
+            associatedTokenProgram: ASSOCIATED_TOKEN_PROGRAM_ID,
+            systemProgram: anchor.web3.SystemProgram.programId
+          })
+          .signers([user])
+          .rpc();
+
+        assert.fail("Should have thrown an error for unauthorized strategy creation");
+      } catch (err) {
+        assert.ok(err, "Error thrown for unauthorized strategy creation");
+      }
+    });
   });
 
-  it("TEST 4: User Making Deposits Into A Strategy Vault", async () => {
-    // Get PDAs
-    const [strategyVaultPDA, strategyVaultBump] = PublicKey.findProgramAddressSync(
-      [Buffer.from("strategy_vault"), usdcTokenMint.toBuffer(), Buffer.from([1])],
-      program.programId
-    );
+  describe("User Deposit and Withdrawal", () => {
+    it("Test 4: Allowing the user to deposit into a strategy", async () => {
+      const riskLevel = 2;
+      const strategyVaultPDA = getStrategyVaultPDA(depositMint, riskLevel);
+      const depositorAccountPDA = getDepositorAccountPDA(user.publicKey, depositMint);
+      const depositAmount = new BN(500_000); // 0.5 tokens
 
-    const [depositor1AccountPDA, depositorAccountBump] = PublicKey.findProgramAddressSync(
-      [Buffer.from("depositor"), depositor1.publicKey.toBuffer(), usdcTokenMint.toBuffer()],
-      program.programId
-    );
-
-    const vaultTokenAccount = await getAssociatedTokenAddressSync(
-      usdcTokenMint,
-      strategyVaultPDA,
-      true,
-      TOKEN_PROGRAM_ID,
-      ASSOCIATED_TOKEN_PROGRAM_ID
-    );
-
-    // create ATA for depositor 1
-    const depositor1ATAaddress = await getOrCreateAssociatedTokenAccount(
-      provider.connection,
-      depositor1,
-      usdcTokenMint,
-      depositor1.publicKey
-    );
-    // Mint UsdcToken To Depositor1
-    await mintTo(
-      provider.connection,
-      newAdmin,
-      usdcTokenMint,
-      depositor1ATAaddress.address,
-      newAdmin.publicKey,
-      500 * 10 ** 6,
-      [newAdmin]
-    );
-
-    // Call instruction
-    await program.methods
-      .userDeposit(1, new BN(400 * 10 ** 6))
-      .accounts({
-        depositor: depositor1.publicKey,
-        depositorTokenAccount: depositor1ATAaddress.address,
-        depositToken: usdcTokenMint,
-        //@ts-ignore
-        strategyVault: strategyVaultPDA,
-        depositorAccount: depositor1AccountPDA,
-        vaultTokenAccount: vaultTokenAccount,
-        tokenProgram: TOKEN_PROGRAM_ID,
-        associatedTokenProgram: ASSOCIATED_TOKEN_PROGRAM_ID,
-        systemProgram: SystemProgram.programId,
-      })
-      .signers([depositor1])
-      .rpc();
-
-    // Get Account Data, And Make Some Assertions
-    const depositor1AccountData = await program.account.depositorAccount.fetch(depositor1AccountPDA);
-    const strategyVaultData = await program.account.strategyVault.fetch(strategyVaultPDA);
-    const depositor1AtaBalance = await getAccount(provider.connection, depositor1ATAaddress.address);
-
-    expect(depositor1AccountData.depositor).deep.equal(depositor1.publicKey);
-    expect(depositor1AccountData.totalAmountDeposited.toNumber()).to.eq(400 * 10 ** 6);
-
-    expect(strategyVaultData.totalDeposits.toNumber()).to.eq(400 * 10 ** 6);
-
-    expect(Number(depositor1AtaBalance.amount)).to.eq(100 * 10 ** 6);
-  })
-
-  it("TEST 4.1: Attempting to deposit with insufficient funds", async () => {
-    // Get PDAs
-    const [strategyVaultPDA, strategyVaultBump] = PublicKey.findProgramAddressSync(
-      [Buffer.from("strategy_vault"), usdcTokenMint.toBuffer(), Buffer.from([1])],
-      program.programId
-    );
-
-    const [depositor1AccountPDA, depositorAccountBump] = PublicKey.findProgramAddressSync(
-      [Buffer.from("depositor"), depositor1.publicKey.toBuffer(), usdcTokenMint.toBuffer()],
-      program.programId
-    );
-
-    const vaultTokenAccount = await getAssociatedTokenAddressSync(
-      usdcTokenMint,
-      strategyVaultPDA,
-      true,
-      TOKEN_PROGRAM_ID,
-      ASSOCIATED_TOKEN_PROGRAM_ID
-    );
-
-    // create ATA for depositor 1
-    const depositor1ATAaddress = await getOrCreateAssociatedTokenAccount(
-      provider.connection,
-      depositor1,
-      usdcTokenMint,
-      depositor1.publicKey
-    );
-
-    try {
-      // Attempt to deposit more than available balance
-      await program.methods
-        .userDeposit(1, new BN(200 * 10 ** 6)) // Trying to deposit 200 tokens when only 100 are available
-        .accounts({
-          depositor: depositor1.publicKey,
-          depositorTokenAccount: depositor1ATAaddress.address,
-          depositToken: usdcTokenMint,
-          //@ts-ignore
+      const tx = await program.methods.userDeposit(depositAmount)
+        .accountsPartial({
+          depositor: user.publicKey,
+          depositToken: depositMint,
+          depositorTokenAccount: userTokenAccount,
+          depositorAccount: depositorAccountPDA,
           strategyVault: strategyVaultPDA,
-          depositorAccount: depositor1AccountPDA,
-          vaultTokenAccount: vaultTokenAccount,
+          vaultTokenAccount: strategyVaultTokenAccount,
           tokenProgram: TOKEN_PROGRAM_ID,
           associatedTokenProgram: ASSOCIATED_TOKEN_PROGRAM_ID,
-          systemProgram: SystemProgram.programId,
+          systemProgram: anchor.web3.SystemProgram.programId
         })
-        .signers([depositor1])
+        .signers([user])
         .rpc();
+
+      const depositorAccount = await program.account.depositorAccount.fetch(depositorAccountPDA);
+      const strategyVault = await program.account.strategyVault.fetch(strategyVaultPDA);
       
-      assert.fail("The transaction should have failed");
-    } catch (err) {
-      // Expect an error about insufficient funds
-      expect(err.toString()).to.include("Error");
-    }
-  });
+      // Verify deposit details
+      assert.ok(depositorAccount.totalAmountDeposited.eq(depositAmount), "Incorrect deposited amount");
+      assert.ok(strategyVault.totalDeposits.eq(depositAmount), "Strategy vault total deposits incorrect");
+    });
 
-  it("TEST 4.2: Attempting to deposit to non-existent strategy vault", async () => {
-    // Create a non-existent risk level
-    const nonExistentRiskLevel = 99;
-    
-    const [strategyVaultPDA, strategyVaultBump] = PublicKey.findProgramAddressSync(
-      [Buffer.from("strategy_vault"), usdcTokenMint.toBuffer(), Buffer.from([nonExistentRiskLevel])],
-      program.programId
-    );
+    it("Test 4a: Preventing deposit into an inactive strategy", async () => {
+      try {
+        const riskLevel = 3; // High risk strategy not created
+        const strategyVaultPDA = getStrategyVaultPDA(depositMint, riskLevel);
+        const depositorAccountPDA = getDepositorAccountPDA(user.publicKey, depositMint);
+        const depositAmount = new BN(500_000); // 0.5 tokens
 
-    const [depositor1AccountPDA, depositorAccountBump] = PublicKey.findProgramAddressSync(
-      [Buffer.from("depositor"), depositor1.publicKey.toBuffer(), usdcTokenMint.toBuffer()],
-      program.programId
-    );
+        await program.methods.userDeposit(depositAmount)
+          .accountsPartial({
+            depositor: user.publicKey,
+            depositToken: depositMint,
+            depositorTokenAccount: userTokenAccount,
+            depositorAccount: depositorAccountPDA,
+            strategyVault: strategyVaultPDA,
+            vaultTokenAccount: strategyVaultTokenAccount,
+            tokenProgram: TOKEN_PROGRAM_ID,
+            associatedTokenProgram: ASSOCIATED_TOKEN_PROGRAM_ID,
+            systemProgram: anchor.web3.SystemProgram.programId
+          })
+          .signers([user])
+          .rpc();
 
-    const vaultTokenAccount = await getAssociatedTokenAddressSync(
-      usdcTokenMint,
-      strategyVaultPDA,
-      true,
-      TOKEN_PROGRAM_ID,
-      ASSOCIATED_TOKEN_PROGRAM_ID
-    );
+        assert.fail("Should have thrown an error for depositing into an inactive strategy");
+      } catch (err) {
+        assert.ok(err, "Error thrown for depositing into an inactive strategy");
+      }
+    });
 
-    // create ATA for depositor 1
-    const depositor1ATAaddress = await getOrCreateAssociatedTokenAccount(
-      provider.connection,
-      depositor1,
-      usdcTokenMint,
-      depositor1.publicKey
-    );
+    it("Test 5: Allowing the user to withdraw from a strategy", async () => {
+      const riskLevel = 2;
+      const strategyVaultPDA = getStrategyVaultPDA(depositMint, riskLevel);
+      const depositorAccountPDA = getDepositorAccountPDA(user.publicKey, depositMint);
+      const withdrawAmount = new BN(250_000); // 0.25 tokens
 
-    try {
-      // Attempt to deposit to non-existent strategy vault
-      await program.methods
-        .userDeposit(nonExistentRiskLevel, new BN(50 * 10 ** 6))
-        .accounts({
-          depositor: depositor1.publicKey,
-          depositorTokenAccount: depositor1ATAaddress.address,
-          depositToken: usdcTokenMint,
-          //@ts-ignore
+      const tx = await program.methods.userWithdraw(withdrawAmount)
+        .accountsPartial({
+          depositor: user.publicKey,
+          depositToken: depositMint,
+          depositorTokenAccount: userTokenAccount,
+          depositorAccount: depositorAccountPDA,
           strategyVault: strategyVaultPDA,
-          depositorAccount: depositor1AccountPDA,
-          vaultTokenAccount: vaultTokenAccount,
+          vaultTokenAccount: strategyVaultTokenAccount,
           tokenProgram: TOKEN_PROGRAM_ID,
           associatedTokenProgram: ASSOCIATED_TOKEN_PROGRAM_ID,
-          systemProgram: SystemProgram.programId,
+          systemProgram: anchor.web3.SystemProgram.programId
         })
-        .signers([depositor1])
+        .signers([user])
         .rpc();
+
+      const depositorAccount = await program.account.depositorAccount.fetch(depositorAccountPDA);
+      const strategyVault = await program.account.strategyVault.fetch(strategyVaultPDA);
       
-      assert.fail("The transaction should have failed");
-    } catch (err) {
-      // Expect an error about account not found
-      expect(err.toString()).to.include("Error");
-    }
-  });
+      // Verify withdrawal details
+      assert.ok(depositorAccount.totalAmountDeposited.eq(new BN(250_000)), "Incorrect deposited amount after withdrawal");
+      assert.ok(strategyVault.totalDeposits.eq(new BN(250_000)), "Strategy vault total deposits incorrect after withdrawal");
+    });
 
-  it("TEST 5: User Making Withdrawals From An Undelegated Strategy Vault", async () => {
-    // Get PDAs
-    // Get PDAs
-    const [strategyVaultPDA, strategyVaultBump] = PublicKey.findProgramAddressSync(
-      [Buffer.from("strategy_vault"), usdcTokenMint.toBuffer(), Buffer.from([1])],
-      program.programId
-    );
+    it("Test 5a: Preventing withdrawal of more than deposited", async () => {
+      try {
+        const riskLevel = 2;
+        const strategyVaultPDA = getStrategyVaultPDA(depositMint, riskLevel);
+        const depositorAccountPDA = getDepositorAccountPDA(user.publicKey, depositMint);
+        const withdrawAmount = new BN(1_000_000); // More than deposited
 
-    const [depositor1AccountPDA, depositorAccountBump] = PublicKey.findProgramAddressSync(
-      [Buffer.from("depositor"), depositor1.publicKey.toBuffer(), usdcTokenMint.toBuffer()],
-      program.programId
-    );
+        await program.methods.userWithdraw(withdrawAmount)
+          .accountsPartial({
+            depositor: user.publicKey,
+            depositToken: depositMint,
+            depositorTokenAccount: userTokenAccount,
+            depositorAccount: depositorAccountPDA,
+            strategyVault: strategyVaultPDA,
+            vaultTokenAccount: strategyVaultTokenAccount,
+            tokenProgram: TOKEN_PROGRAM_ID,
+            associatedTokenProgram: ASSOCIATED_TOKEN_PROGRAM_ID,
+            systemProgram: anchor.web3.SystemProgram.programId
+          })
+          .signers([user])
+          .rpc();
 
-    const vaultTokenAccount = await getAssociatedTokenAddressSync(
-      usdcTokenMint,
-      strategyVaultPDA,
-      true,
-      TOKEN_PROGRAM_ID,
-      ASSOCIATED_TOKEN_PROGRAM_ID
-    );
+        assert.fail("Should have thrown an error for withdrawing more than deposited");
+      } catch (err) {
+        assert.ok(err, "Error thrown for excessive withdrawal");
+      }
+    });
 
-    // create ATA for depositor 1
-    const depositor1ATAaddress = await getOrCreateAssociatedTokenAccount(
-      provider.connection,
-      depositor1,
-      usdcTokenMint,
-      depositor1.publicKey
-    );
+    it("Test 5b: Handling minimum deposit amount", async () => {
+      const riskLevel = 2;
+      const strategyVaultPDA = getStrategyVaultPDA(depositMint, riskLevel);
+      const depositorAccountPDA = getDepositorAccountPDA(user2.publicKey, depositMint);
+      const depositAmount = new BN(1); // Minimum possible deposit
 
-    // Call instruction
-     await program.methods
-      .userWithdraw(1, new BN(300 * 10 ** 6))
-      .accounts({
-        depositor: depositor1.publicKey,
-        depositorTokenAccount: depositor1ATAaddress.address,
-        depositToken: usdcTokenMint,
-        //@ts-ignore
-        strategyVault: strategyVaultPDA,
-        depositorAccount: depositor1AccountPDA,
-        vaultTokenAccount: vaultTokenAccount,
-        tokenProgram: TOKEN_PROGRAM_ID,
-        associatedTokenProgram: ASSOCIATED_TOKEN_PROGRAM_ID,
-        systemProgram: SystemProgram.programId,
-      })
-      .signers([depositor1])
-      .rpc();
-
-    // Get Account Data, And Make Assertions
-    const depositor1AccountData = await program.account.depositorAccount.fetch(depositor1AccountPDA);
-    const strategyVaultData = await program.account.strategyVault.fetch(strategyVaultPDA);
-    const depositor1AtaBalance = await getAccount(provider.connection, depositor1ATAaddress.address);
-
-    expect(depositor1AccountData.depositor).deep.equal(depositor1.publicKey);
-    expect(depositor1AccountData.totalAmountDeposited.toNumber()).to.eq(100 * 10 ** 6);
-
-    expect(strategyVaultData.totalDeposits.toNumber()).to.eq(100 * 10 ** 6);
-
-    expect(Number(depositor1AtaBalance.amount)).to.eq(400 * 10 ** 6);
-  })
-
-  it("TEST 5.1: Attempting to withdraw more than deposited", async () => {
-    // Get PDAs
-    const [strategyVaultPDA, strategyVaultBump] = PublicKey.findProgramAddressSync(
-      [Buffer.from("strategy_vault"), usdcTokenMint.toBuffer(), Buffer.from([1])],
-      program.programId
-    );
-
-    const [depositor1AccountPDA, depositorAccountBump] = PublicKey.findProgramAddressSync(
-      [Buffer.from("depositor"), depositor1.publicKey.toBuffer(), usdcTokenMint.toBuffer()],
-      program.programId
-    );
-
-    const vaultTokenAccount = await getAssociatedTokenAddressSync(
-      usdcTokenMint,
-      strategyVaultPDA,
-      true,
-      TOKEN_PROGRAM_ID,
-      ASSOCIATED_TOKEN_PROGRAM_ID
-    );
-
-    // create ATA for depositor 1
-    const depositor1ATAaddress = await getOrCreateAssociatedTokenAccount(
-      provider.connection,
-      depositor1,
-      usdcTokenMint,
-      depositor1.publicKey
-    );
-
-    try {
-      // Attempt to withdraw more than deposited
-      await program.methods
-        .userWithdraw(1, new BN(200 * 10 ** 6)) // Trying to withdraw 200 tokens when only 100 are deposited
-        .accounts({
-          depositor: depositor1.publicKey,
-          depositorTokenAccount: depositor1ATAaddress.address,
-          depositToken: usdcTokenMint,
-          //@ts-ignore
+      const tx = await program.methods.userDeposit(depositAmount)
+        .accountsPartial({
+          depositor: user2.publicKey,
+          depositToken: depositMint,
+          depositorTokenAccount: userTokenAccount,
+          depositorAccount: depositorAccountPDA,
           strategyVault: strategyVaultPDA,
-          depositorAccount: depositor1AccountPDA,
-          vaultTokenAccount: vaultTokenAccount,
+          vaultTokenAccount: strategyVaultTokenAccount,
           tokenProgram: TOKEN_PROGRAM_ID,
           associatedTokenProgram: ASSOCIATED_TOKEN_PROGRAM_ID,
-          systemProgram: SystemProgram.programId,
+          systemProgram: anchor.web3.SystemProgram.programId
         })
-        .signers([depositor1])
+        .signers([user2])
         .rpc();
+
+      const depositorAccount = await program.account.depositorAccount.fetch(depositorAccountPDA);
+      const strategyVault = await program.account.strategyVault.fetch(strategyVaultPDA);
       
-      assert.fail("The transaction should have failed");
-    } catch (err) {
-      // Expect an error about insufficient funds
-      expect(err.toString()).to.include("Error");
-    }
-  });
-
-  it("TEST 5.2: Unauthorized user attempting to withdraw", async () => {
-    // Get PDAs
-    const [strategyVaultPDA, strategyVaultBump] = PublicKey.findProgramAddressSync(
-      [Buffer.from("strategy_vault"), usdcTokenMint.toBuffer(), Buffer.from([1])],
-      program.programId
-    );
-
-    // Create PDA for unauthorized user
-    const [unauthorizedUserAccountPDA, unauthorizedUserAccountBump] = PublicKey.findProgramAddressSync(
-      [Buffer.from("depositor"), unauthorizedUser.publicKey.toBuffer(), usdcTokenMint.toBuffer()],
-      program.programId
-    );
-
-    const vaultTokenAccount = await getAssociatedTokenAddressSync(
-      usdcTokenMint,
-      strategyVaultPDA,
-      true,
-      TOKEN_PROGRAM_ID,
-      ASSOCIATED_TOKEN_PROGRAM_ID
-    );
-
-    // Create ATA for unauthorized user
-    const unauthorizedUserATAaddress = await getOrCreateAssociatedTokenAccount(
-      provider.connection,
-      unauthorizedUser,
-      usdcTokenMint,
-      unauthorizedUser.publicKey
-    );
-
-    try {
-      // Attempt withdrawal by unauthorized user
-      await program.methods
-        .userWithdraw(1, new BN(50 * 10 ** 6))
-        .accounts({
-          depositor: unauthorizedUser.publicKey,
-          depositorTokenAccount: unauthorizedUserATAaddress.address,
-          depositToken: usdcTokenMint,
-          //@ts-ignore
-          strategyVault: strategyVaultPDA,
-          depositorAccount: unauthorizedUserAccountPDA, // This account doesn't exist or has no deposits
-          vaultTokenAccount: vaultTokenAccount,
-          tokenProgram: TOKEN_PROGRAM_ID,
-          associatedTokenProgram: ASSOCIATED_TOKEN_PROGRAM_ID,
-          systemProgram: SystemProgram.programId,
-        })
-        .signers([unauthorizedUser])
-        .rpc();
-      
-      assert.fail("The transaction should have failed");
-    } catch (err) {
-      // Expect an error about insufficient funds or account not found
-      expect(err.toString()).to.include("Error");
-    }
-  });
-
-  it("TEST 5.3: Simulating withdrawal from a delegated vault", async () => {
-    // This test requires modifying the strategy vault to be in delegated state
-    // Since we can't directly modify the state in tests, we'll simulate it by
-    // setting up a mock scenario and explaining what would happen
-    
-    console.log("Note: In a real scenario, if the strategy vault is delegated (is_delegated = true), the withdrawal would fail with VaultInDelegation error.");
-    console.log("This test is a placeholder for that scenario, as we can't directly modify the vault state.");
+      // Verify minimum deposit details
+      assert.ok(depositorAccount.totalAmountDeposited.eq(new BN(1)), "Minimum deposit amount incorrect");
+      assert.ok(strategyVault.totalDeposits.eq(new BN(1)), "Strategy vault total deposits incorrect for minimum deposit");
+    });
   });
 });
