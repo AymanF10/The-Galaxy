@@ -9,6 +9,13 @@ A decentralized intra-pool arbitrage platform built on Solana, leveraging epheme
   - [Smart Contract Structure](#smart-contract-structure)
   - [Account Structure](#account-structure)
   - [Program Instructions](#program-instructions)
+- [System Flow Charts](#system-flow-charts)
+  - [Platform Architecture](#platform-architecture)
+  - [Deposit Flow](#deposit-flow)
+  - [Arbitrage Execution Flow](#arbitrage-execution-flow)
+  - [Profit Distribution Flow](#profit-distribution-flow)
+  - [Withdrawal Flow](#withdrawal-flow)
+- [Data Model Relationships](#data-model-relationships)
 - [User Flow](#user-flow)
 - [Technical Implementation](#technical-implementation)
   - [Ephemeral Rollups Integration](#ephemeral-rollups-integration)
@@ -24,16 +31,8 @@ A decentralized intra-pool arbitrage platform built on Solana, leveraging epheme
 - [Testing](#testing)
   - [Unit Tests](#unit-tests)
   - [Integration Tests](#integration-tests)
-- [Deployment](#deployment)
-  - [Local Development](#local-development)
-  - [Devnet Deployment](#devnet-deployment)
-  - [Mainnet Deployment](#mainnet-deployment)
 - [Security Considerations](#security-considerations)
-- [Performance Optimizations](#performance-optimizations)
-- [Future Roadmap](#future-roadmap)
-- [Contributing](#contributing)
 - [License](#license)
-- [Contact](#contact)
 
 ## Overview
 
@@ -219,6 +218,315 @@ The program exposes the following instructions:
    pub fn execute_arbitrage_mock(ctx: Context<ExecuteArbitrageMock>, risk_level: u8, amount: u64) -> Result<()>
    ```
 
+## System Flow Charts
+
+### Platform Architecture
+
+The following diagram shows the complete architecture of The Nyx Weave platform, including all components and their interactions:
+
+```mermaid
+graph TB
+    subgraph "Solana Blockchain"
+        subgraph "The Nyx Weave Program"
+            ADMIN[Administrator PDA]
+            GLOBAL[Global Config PDA]
+            TREASURY[Treasury Vault PDA]
+            
+            subgraph "Strategy Vaults"
+                SV1[Strategy Vault 1<br>Risk Level: Low]
+                SV2[Strategy Vault 2<br>Risk Level: Medium]
+                SV3[Strategy Vault 3<br>Risk Level: High]
+            end
+            
+            subgraph "User Accounts"
+                DA1[Depositor Account 1]
+                DA2[Depositor Account 2]
+                DA3[Depositor Account 3]
+            end
+            
+            subgraph "Token Accounts"
+                TA_SV1[Strategy Vault 1<br>Token Account]
+                TA_SV2[Strategy Vault 2<br>Token Account]
+                TA_SV3[Strategy Vault 3<br>Token Account]
+                TA_TREASURY[Treasury<br>Token Account]
+            end
+        end
+        
+        subgraph "External DEXs"
+            DEX1[DEX 1]
+            DEX2[DEX 2]
+            DEX3[DEX 3]
+        end
+    end
+    
+    subgraph "Off-chain Components"
+        UI[Frontend UI]
+        BOT[Arbitrage Bot]
+        MONITOR[Monitoring System]
+    end
+    
+    ADMIN -->|Manages| GLOBAL
+    GLOBAL -->|Configures| SV1
+    GLOBAL -->|Configures| SV2
+    GLOBAL -->|Configures| SV3
+    GLOBAL -->|Configures| TREASURY
+    
+    SV1 -.->|Associated With| TA_SV1
+    SV2 -.->|Associated With| TA_SV2
+    SV3 -.->|Associated With| TA_SV3
+    TREASURY -.->|Associated With| TA_TREASURY
+    
+    DA1 -->|Deposits To| SV1
+    DA2 -->|Deposits To| SV2
+    DA3 -->|Deposits To| SV3
+    
+    BOT -->|Monitors| DEX1
+    BOT -->|Monitors| DEX2
+    BOT -->|Monitors| DEX3
+    
+    BOT -->|Executes Trades| TA_SV1
+    BOT -->|Executes Trades| TA_SV2
+    BOT -->|Executes Trades| TA_SV3
+    
+    TA_SV1 -->|Transfers Profit| TA_TREASURY
+    TA_SV2 -->|Transfers Profit| TA_TREASURY
+    TA_SV3 -->|Transfers Profit| TA_TREASURY
+    
+    TA_TREASURY -->|Distributes Profit| DA1
+    TA_TREASURY -->|Distributes Profit| DA2
+    TA_TREASURY -->|Distributes Profit| DA3
+    
+    UI -->|Interacts With| DA1
+    UI -->|Interacts With| DA2
+    UI -->|Interacts With| DA3
+    
+    MONITOR -->|Tracks| SV1
+    MONITOR -->|Tracks| SV2
+    MONITOR -->|Tracks| SV3
+    MONITOR -->|Tracks| TREASURY
+```
+
+### Deposit Flow
+
+This diagram illustrates the detailed flow of a user deposit operation:
+
+```mermaid
+graph TD
+    A[User] -->|1. Initiates Deposit| B[Frontend UI]
+    B -->|2. Calls user_deposit Instruction| C[The Nyx Weave Program]
+    
+    subgraph "The Nyx Weave Program"
+        C -->|3. Validate Parameters| D{Validation}
+        D -->|4a. Invalid| E[Return Error]
+        D -->|4b. Valid| F[Create/Update Depositor Account]
+        F -->|5. Transfer Tokens| G[User Token Account]
+        G -->|6. Tokens Transferred| H[Strategy Vault Token Account]
+        H -->|7. Update| I[Strategy Vault PDA]
+        I -->|8. Update| J[Depositor Account PDA]
+    end
+    
+    J -->|9. Emit DepositEvent| K[Event Log]
+    K -->|10. Return Success| B
+    B -->|11. Update UI| A
+```
+
+### Arbitrage Execution Flow
+
+This diagram shows the process of executing an arbitrage operation:
+
+```mermaid
+graph TD
+    A[Arbitrage Bot] -->|1. Monitors Price Discrepancies| B{Opportunity Detected}
+    B -->|2a. No Opportunity| A
+    B -->|2b. Opportunity Found| C[Calculate Expected Profit]
+    
+    C -->|3. Check Against Threshold| D{Profit > Threshold?}
+    D -->|4a. Below Threshold| A
+    D -->|4b. Above Threshold| E[Select Strategy Vault]
+    
+    E -->|5. Call execute_arbitrage Instruction| F[The Nyx Weave Program]
+    
+    subgraph "The Nyx Weave Program"
+        F -->|6. Validate Parameters| G{Validation}
+        G -->|7a. Invalid| H[Return Error]
+        G -->|7b. Valid| I[Lock Strategy Vault]
+        
+        I -->|8. Execute Trade| J[DEX Interaction]
+        J -->|9a. Trade Failed| K[Unlock Vault & Return Error]
+        J -->|9b. Trade Successful| L[Calculate Actual Profit]
+        
+        L -->|10. Transfer Profit| M[Strategy Vault Token Account]
+        M -->|11. Transfer to Treasury| N[Treasury Vault Token Account]
+        
+        N -->|12. Update| O[Strategy Vault PDA]
+        O -->|13. Update| P[Treasury Vault PDA]
+        P -->|14. Unlock Vault| Q[Emit ArbitrageEvent]
+    end
+    
+    Q -->|15. Return Success| A
+    A -->|16. Log Results| R[Monitoring System]
+```
+
+### Profit Distribution Flow
+
+This diagram illustrates how profits are distributed to users:
+
+```mermaid
+graph TD
+    A[User] -->|1. Initiates Profit Claim| B[Frontend UI]
+    B -->|2. Calls claim_profit Instruction| C[The Nyx Weave Program]
+    
+    subgraph "The Nyx Weave Program"
+        C -->|3. Validate Parameters| D{Validation}
+        D -->|4a. Invalid| E[Return Error]
+        D -->|4b. Valid| F[Fetch Depositor Account]
+        
+        F -->|5. Fetch Strategy Vault| G[Calculate User's Share]
+        G -->|6. Formula:<br>user_share = user_deposit / total_deposits| H[Calculate Profit Amount]
+        
+        H -->|7. Formula:<br>profit = user_share * strategy_profit * (1 - fee_bps/10000)| I{Profit > 0?}
+        I -->|8a. No Profit| E
+        I -->|8b. Has Profit| J[Transfer Tokens]
+        
+        J -->|9. Transfer From| K[Treasury Vault Token Account]
+        K -->|10. Transfer To| L[User Token Account]
+        
+        L -->|11. Update| M[Treasury Vault PDA]
+        M -->|12. Emit ProfitClaimEvent| N[Event Log]
+    end
+    
+    N -->|13. Return Success| B
+    B -->|14. Update UI| A
+```
+
+### Withdrawal Flow
+
+This diagram shows the process of a user withdrawing funds:
+
+```mermaid
+graph TD
+    A[User] -->|1. Initiates Withdrawal| B[Frontend UI]
+    B -->|2. Calls user_withdraw Instruction| C[The Nyx Weave Program]
+    
+    subgraph "The Nyx Weave Program"
+        C -->|3. Validate Parameters| D{Validation}
+        D -->|4a. Invalid| E[Return Error]
+        D -->|4b. Valid| F{Strategy Delegated?}
+        
+        F -->|5a. Is Delegated| G[Return VaultInDelegation Error]
+        F -->|5b. Not Delegated| H[Check User Balance]
+        
+        H -->|6. Validate| I{Sufficient Balance?}
+        I -->|7a. Insufficient| J[Return InsufficientFunds Error]
+        I -->|7b. Sufficient| K[Transfer Tokens]
+        
+        K -->|8. Transfer From| L[Strategy Vault Token Account]
+        L -->|9. Transfer To| M[User Token Account]
+        
+        M -->|10. Update| N[Strategy Vault PDA]
+        N -->|11. Update| O[Depositor Account PDA]
+        O -->|12. Emit WithdrawEvent| P[Event Log]
+    end
+    
+    P -->|13. Return Success| B
+    B -->|14. Update UI| A
+```
+
+## Data Model Relationships
+
+This diagram shows the detailed relationships between all data structures in the system:
+
+```mermaid
+classDiagram
+    class Administrator {
+        +administrators: Vec<Pubkey>
+        +administrators_bump: u8
+        +initialize()
+        +validate_admin(Pubkey)
+    }
+    
+    class GlobalConfig {
+        +fee_bps: u64
+        +admin: Pubkey
+        +max_retries: u8
+        +min_profit_threshold: u64
+        +global_config_bump: u8
+        +initialize(fee_bps, min_profit_threshold, max_retries)
+        +update_parameters(fee_bps, min_profit_threshold, max_retries)
+        +validate_profit_threshold(amount)
+    }
+    
+    class StrategyVault {
+        +deposit_token_mint: Pubkey
+        +total_deposits: u64
+        +created_at: i64
+        +risk_level: u8
+        +is_active: bool
+        +is_delegated: bool
+        +total_profit: u64
+        +strategy_vault_bump: u8
+        +initialize(token_mint, risk_level)
+        +deposit(amount)
+        +withdraw(amount)
+        +add_profit(amount)
+        +delegate()
+        +undelegate()
+        +deactivate()
+    }
+    
+    class TreasuryVault {
+        +treasury_admin: Pubkey
+        +total_profits_secured: u64
+        +total_profits_distributed: u64
+        +last_distribution_time: i64
+        +treasury_vault_bump: u8
+        +initialize(admin)
+        +secure_profit(amount)
+        +distribute_profit(amount)
+        +calculate_available_profit()
+    }
+    
+    class DepositorAccount {
+        +depositor: Pubkey
+        +total_amount_deposited: u64
+        +last_deposit_time: i64
+        +depositor_bump: u8
+        +initialize(depositor)
+        +deposit(amount)
+        +withdraw(amount)
+        +calculate_share(strategy_vault)
+    }
+    
+    class TokenAccount {
+        +mint: Pubkey
+        +owner: Pubkey
+        +amount: u64
+        +transfer(destination, amount)
+        +get_balance()
+    }
+    
+    class ArbitrageExecution {
+        +strategy_vault: Pubkey
+        +amount: u64
+        +timestamp: i64
+        +success: bool
+        +profit: u64
+        +execute()
+        +calculate_profit()
+        +record_result()
+    }
+    
+    Administrator "1" --> "1" GlobalConfig : authorizes
+    GlobalConfig "1" --> "*" StrategyVault : configures
+    GlobalConfig "1" --> "1" TreasuryVault : manages
+    StrategyVault "1" --> "*" DepositorAccount : tracks deposits for
+    StrategyVault "1" --> "1" TokenAccount : holds funds in
+    TreasuryVault "1" --> "1" TokenAccount : holds profits in
+    DepositorAccount "1" --> "1" TokenAccount : user funds from/to
+    ArbitrageExecution --> "1" StrategyVault : executes on
+    ArbitrageExecution --> "1" TreasuryVault : transfers profit to
+```
+
 ## User Flow
 
 The following sequence diagram illustrates the typical user interaction with the platform:
@@ -226,29 +534,58 @@ The following sequence diagram illustrates the typical user interaction with the
 ```mermaid
 sequenceDiagram
     actor User
-    participant UI as Frontend
+    participant UI as Frontend UI
     participant Program as Nyx Weave Program
     participant Bot as Arbitrage Bot
+    participant DEX as DEX Platforms
+    participant Treasury as Treasury Vault
     
     User->>UI: Connect Wallet
-    User->>UI: Select Risk Level
-    User->>UI: Deposit Funds
-    UI->>Program: Create Deposit
-    Program->>Program: Update Strategy Vault
+    UI->>Program: Fetch Available Strategies
+    Program->>UI: Return Strategy List
+    
+    User->>UI: Select Risk Level (1-3)
+    User->>UI: Input Deposit Amount
+    UI->>User: Display Estimated Returns
+    
+    User->>UI: Confirm Deposit
+    UI->>Program: Create Deposit Transaction
+    Program->>Program: Validate Parameters
     Program->>Program: Create/Update Depositor Account
+    Program->>Program: Transfer Tokens to Strategy Vault
+    Program->>Program: Update Strategy Vault State
+    Program->>UI: Confirm Deposit Success
+    UI->>User: Display Updated Balance
     
-    Bot->>Program: Execute Arbitrage
-    Program->>Program: Capture Profit in Treasury
-    Program->>Program: Update Strategy Profit Metrics
+    Note over Bot,DEX: Arbitrage Execution (Automated)
+    Bot->>DEX: Monitor Price Discrepancies
+    Bot->>Program: Execute Arbitrage When Profitable
+    Program->>DEX: Execute Trade
+    DEX->>Program: Return Trade Result
+    Program->>Treasury: Transfer Profit
+    Program->>Program: Update Profit Metrics
     
-    User->>UI: Claim Profit
-    UI->>Program: Process Claim
+    User->>UI: View Portfolio
+    UI->>Program: Fetch User's Deposits and Profits
+    Program->>UI: Return User Data
+    UI->>User: Display Portfolio Stats
+    
+    User->>UI: Request Profit Claim
+    UI->>Program: Process Claim Transaction
     Program->>Program: Calculate User's Share
-    Program->>User: Transfer Profit
+    Program->>Treasury: Request Profit Distribution
+    Treasury->>User: Transfer Profit to User Wallet
+    Program->>UI: Confirm Claim Success
+    UI->>User: Display Updated Balance
     
-    User->>UI: Withdraw Funds
-    UI->>Program: Process Withdrawal
-    Program->>User: Return Deposited Funds
+    User->>UI: Request Withdrawal
+    UI->>Program: Process Withdrawal Transaction
+    Program->>Program: Validate Withdrawal Request
+    Program->>Program: Transfer Tokens to User
+    Program->>Program: Update Strategy Vault State
+    Program->>Program: Update Depositor Account
+    Program->>UI: Confirm Withdrawal Success
+    UI->>User: Display Updated Balance
 ```
 
 ## Technical Implementation
@@ -450,60 +787,6 @@ Integration tests simulate real-world scenarios with multiple users and vaults:
 yarn run ts-mocha -p ./tsconfig.json -t 1000000 tests/integration/*.ts
 ```
 
-## Deployment
-
-### Local Development
-
-1. Start a local Solana validator:
-   ```bash
-   solana-test-validator
-   ```
-
-2. Deploy the program:
-   ```bash
-   anchor deploy
-   ```
-
-3. Start the frontend:
-   ```bash
-   cd frontend
-   yarn dev
-   ```
-
-### Devnet Deployment
-
-1. Configure your Solana CLI for devnet:
-   ```bash
-   solana config set --url devnet
-   ```
-
-2. Deploy to devnet:
-   ```bash
-   anchor deploy --provider.cluster devnet
-   ```
-
-3. Fund your wallet on devnet:
-   ```bash
-   solana airdrop 2
-   ```
-
-### Mainnet Deployment
-
-1. Configure your Solana CLI for mainnet:
-   ```bash
-   solana config set --url mainnet-beta
-   ```
-
-2. Deploy to mainnet:
-   ```bash
-   anchor deploy --provider.cluster mainnet-beta
-   ```
-
-3. Initialize the program with secure admin keys:
-   ```bash
-   ts-node scripts/initialize-mainnet.ts
-   ```
-
 ## Security Considerations
 
 The platform implements several security measures to protect user funds and ensure system integrity:
@@ -522,48 +805,7 @@ The platform implements several security measures to protect user funds and ensu
 
 7. **Transaction Retry Limits**: Maximum retry attempts for failed transactions to prevent resource exhaustion.
 
-## Performance Optimizations
-
-The platform incorporates several optimizations to maximize efficiency:
-
-1. **Ephemeral Rollups**: Batching multiple operations into single transactions to reduce latency and gas costs.
-
-2. **Compute Budget Management**: Careful allocation of compute units to ensure transaction success.
-
-3. **Data Serialization**: Efficient data encoding and decoding to minimize on-chain storage costs.
-
-4. **Transaction Prioritization**: Strategic fee bumping for critical transactions to ensure timely execution.
-
-## Future Roadmap
-
-The development roadmap includes the following planned features:
-
-1. **Advanced Risk Models**: Implementation of more sophisticated risk assessment algorithms.
-
-2. **Cross-Chain Arbitrage**: Expansion to support arbitrage opportunities across multiple blockchains.
-
-3. **Governance Mechanism**: Introduction of a DAO for decentralized governance of platform parameters.
-
-4. **Yield Farming Integration**: Combining arbitrage with yield farming strategies for enhanced returns.
-
-5. **Mobile Application**: Development of a mobile interface for on-the-go portfolio management.
-
-## Contributing
-
-We welcome contributions from the community! To contribute:
-
-1. Fork the repository
-2. Create a feature branch: `git checkout -b feature/my-feature`
-3. Commit your changes: `git commit -am 'Add new feature'`
-4. Push to the branch: `git push origin feature/my-feature`
-5. Submit a pull request
-
-Please ensure your code adheres to our coding standards and includes appropriate tests.
-
 ## License
 
-ISC
 
-## Contact
 
-For questions or support, please open an issue on GitHub or contact the team at [your-email@example.com](mailto:your-email@example.com).
