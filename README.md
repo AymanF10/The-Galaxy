@@ -652,15 +652,205 @@ sequenceDiagram
 
 The platform leverages ephemeral rollups to optimize transaction efficiency. Ephemeral rollups allow for batching multiple operations into a single transaction, reducing latency and gas costs. This is particularly beneficial for arbitrage operations, which require rapid execution to capture fleeting opportunities.
 
+#### Ephemeral Rollups Architecture
+
+The following diagram illustrates how Ephemeral Rollups are integrated into The Nyx Weave platform:
+
+```mermaid
+flowchart TD
+    subgraph "Ephemeral Rollups Integration"
+        ERModule[Ephemeral Rollups Module]
+        ERProcessor[ER Transaction Processor]
+        ERCommitment[Commitment Manager]
+        ERVerifier[Verification System]
+    end
+    
+    subgraph "The Nyx Weave Platform"
+        ArbitrageExecutor[Arbitrage Executor]
+        StrategyManager[Strategy Manager]
+        TreasurySystem[Treasury System]
+    end
+    
+    subgraph "Solana Accounts"
+        SVault[Strategy Vault PDA]
+        TVault[Treasury Vault PDA]
+        DelegationState[Delegation State PDA]
+        CommitLog[Commitment Log PDA]
+        ERBuffer[ER Buffer Account]
+    end
+    
+    subgraph "External DEXs"
+        DEX1[DEX 1]
+        DEX2[DEX 2]
+    end
+    
+    ArbitrageExecutor -->|1. Initiate Arbitrage| ERModule
+    ERModule -->|2. Create Commitment| ERCommitment
+    ERCommitment -->|3. Generate Commitment| CommitLog
+    ERCommitment -->|4. Delegate Authority| DelegationState
+    
+    DelegationState -->|5. Temporary Authority| SVault
+    ERModule -->|6. Batch Transactions| ERProcessor
+    ERProcessor -->|7. Execute Batch| ERBuffer
+    
+    ERBuffer -->|8a. Trade on DEX 1| DEX1
+    ERBuffer -->|8b. Trade on DEX 2| DEX2
+    
+    ERBuffer -->|9. Capture Profit| SVault
+    SVault -->|10. Transfer Profit| TVault
+    
+    ERProcessor -->|11. Complete Execution| ERVerifier
+    ERVerifier -->|12. Verify Results| CommitLog
+    ERVerifier -->|13. Release Delegation| DelegationState
+    
+    ERVerifier -->|14. Update State| StrategyManager
+    StrategyManager -->|15. Update Profit| TreasurySystem
+```
+
+#### Ephemeral Rollups Delegation Flow
+
+This diagram shows the detailed delegation flow when executing arbitrage operations using Ephemeral Rollups:
+
+```mermaid
+sequenceDiagram
+    participant AE as Arbitrage Executor
+    participant ER as Ephemeral Rollups Module
+    participant SV as Strategy Vault
+    participant DS as Delegation State
+    participant CL as Commitment Log
+    participant DEXs as External DEXs
+    participant TV as Treasury Vault
+    
+    AE->>ER: Request arbitrage execution
+    ER->>CL: Create commitment record
+    Note over CL: Stores execution intent and parameters
+    
+    ER->>DS: Initialize delegation state
+    DS->>SV: Request authority delegation
+    SV->>DS: Delegate temporary authority
+    Note over SV,DS: Strategy vault is now in delegated state
+    
+    ER->>DEXs: Execute batch transactions
+    Note over ER,DEXs: Multiple trades executed atomically
+    DEXs->>SV: Return traded assets
+    
+    ER->>SV: Calculate profit
+    SV->>TV: Transfer profit
+    
+    ER->>CL: Update commitment with results
+    ER->>DS: Release delegation
+    DS->>SV: Restore original authority
+    Note over SV: Strategy vault returns to non-delegated state
+    
+    ER->>AE: Return execution results
+```
+
+#### Ephemeral Rollups Account Structure
+
+This diagram illustrates the account structure and relationships for Ephemeral Rollups integration:
+
+```mermaid
+classDiagram
+    class EphemeralRollupModule {
+        +initialize()
+        +create_commitment(params)
+        +execute_batch(commitment_id)
+        +verify_results(commitment_id)
+        +release_delegation(delegation_id)
+    }
+    
+    class DelegationState {
+        +delegation_id: Pubkey
+        +original_authority: Pubkey
+        +delegated_authority: Pubkey
+        +strategy_vault: Pubkey
+        +is_active: bool
+        +expiration_time: i64
+        +delegate()
+        +release()
+    }
+    
+    class CommitmentLog {
+        +commitment_id: Pubkey
+        +strategy_vault: Pubkey
+        +parameters: ArbitrageParams
+        +status: CommitmentStatus
+        +result: ExecutionResult
+        +timestamp: i64
+        +create()
+        +update_status(status)
+        +record_result(result)
+    }
+    
+    class StrategyVault {
+        +deposit_token_mint: Pubkey
+        +total_deposits: u64
+        +risk_level: u8
+        +is_delegated: bool
+        +delegate_authority(delegated_to)
+        +restore_authority()
+    }
+    
+    class ArbitrageParams {
+        +token_pairs: Vec<TokenPair>
+        +expected_profit: u64
+        +max_slippage: u64
+        +deadline: i64
+    }
+    
+    class ExecutionResult {
+        +success: bool
+        +actual_profit: u64
+        +gas_used: u64
+        +execution_time: i64
+        +error_code: Option<u8>
+    }
+    
+    EphemeralRollupModule --> DelegationState: manages
+    EphemeralRollupModule --> CommitmentLog: creates/updates
+    DelegationState --> StrategyVault: delegates
+    CommitmentLog --> ArbitrageParams: contains
+    CommitmentLog --> ExecutionResult: records
+```
+
+#### Implementation Example
+
 ```rust
 use ephemeral_rollups_sdk::anchor::ephemeral;
 
-// Example of using ephemeral rollups for optimized transaction processing
 #[ephemeral]
 pub fn execute_arbitrage(ctx: Context<ExecuteArbitrage>, params: ArbitrageParams) -> Result<()> {
-    // Execution logic with optimized transaction processing
+    // 1. Create commitment record
+    let commitment = create_commitment(&ctx, &params)?;
+    
+    // 2. Delegate authority temporarily
+    delegate_strategy_vault_authority(&ctx, &commitment.id)?;
+    
+    // 3. Execute batch transactions atomically
+    let result = execute_batch_trades(&ctx, &params)?;
+    
+    // 4. Calculate and transfer profit
+    if result.success {
+        transfer_profit_to_treasury(&ctx, result.actual_profit)?;
+    }
+    
+    // 5. Release delegation and restore original authority
+    release_delegation(&ctx, &commitment.id)?;
+    
+    // 6. Update commitment with results
+    update_commitment_result(&ctx, &commitment.id, &result)?;
+    
+    Ok(())
 }
 ```
+
+The Ephemeral Rollups integration provides several key benefits to The Nyx Weave platform:
+
+1. **Atomic Execution**: Multiple trades can be executed as a single atomic transaction, ensuring all steps succeed or fail together.
+2. **Reduced Latency**: Batch processing reduces the time between trades, allowing the platform to capture time-sensitive arbitrage opportunities.
+3. **Lower Gas Costs**: By combining multiple operations, the overall transaction fees are reduced.
+4. **Improved Security**: The delegation system ensures that authority is only temporarily granted and automatically revoked after execution.
+5. **Transparent Audit Trail**: All operations are recorded in commitment logs, providing a clear audit trail of all arbitrage executions.
 
 ### Risk Management
 
@@ -864,27 +1054,6 @@ The platform implements several security measures to protect user funds and ensu
 7. **Transaction Retry Limits**: Maximum retry attempts for failed transactions to prevent resource exhaustion.
 
 ## License
-MIT License
-
-Copyright (c) 2025  Trial&Error
-
-Permission is hereby granted, free of charge, to any person obtaining a copy
-of this software and associated documentation files (the "Software"), to deal
-in the Software without restriction, including without limitation the rights
-to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
-copies of the Software, and to permit persons to whom the Software is
-furnished to do so, subject to the following conditions:
-
-The above copyright notice and this permission notice shall be included in all
-copies or substantial portions of the Software.
-
-THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
-IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
-FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
-AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
-LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
-OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
-SOFTWARE.
 
 
 
