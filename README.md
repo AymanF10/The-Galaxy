@@ -11,6 +11,7 @@ A decentralized intra-pool arbitrage platform built on Solana, leveraging epheme
   - [Program Instructions](#program-instructions)
 - [System Flow Charts](#system-flow-charts)
   - [Platform Architecture](#platform-architecture)
+  - [Architecture Overview](#architecture-overview)
   - [Deposit Flow](#deposit-flow)
   - [Arbitrage Execution Flow](#arbitrage-execution-flow)
   - [Profit Distribution Flow](#profit-distribution-flow)
@@ -225,85 +226,185 @@ The program exposes the following instructions:
 The following diagram shows the complete architecture of The Nyx Weave platform, including all components and their interactions:
 
 ```mermaid
-graph TB
+flowchart TB
+    %% Main Components
+    User([User])
+    Admin([Admin])
+    Bot([Arbitrage Bot])
+    
+    %% On-chain Components
     subgraph "Solana Blockchain"
-        subgraph "The Nyx Weave Program"
-            ADMIN[Administrator PDA]
-            GLOBAL[Global Config PDA]
-            TREASURY[Treasury Vault PDA]
-            
-            subgraph "Strategy Vaults"
-                SV1[Strategy Vault 1<br>Risk Level: Low]
-                SV2[Strategy Vault 2<br>Risk Level: Medium]
-                SV3[Strategy Vault 3<br>Risk Level: High]
-            end
-            
-            subgraph "User Accounts"
-                DA1[Depositor Account 1]
-                DA2[Depositor Account 2]
-                DA3[Depositor Account 3]
-            end
-            
-            subgraph "Token Accounts"
-                TA_SV1[Strategy Vault 1<br>Token Account]
-                TA_SV2[Strategy Vault 2<br>Token Account]
-                TA_SV3[Strategy Vault 3<br>Token Account]
-                TA_TREASURY[Treasury<br>Token Account]
-            end
+        subgraph "Core Accounts"
+            AdminPDA[Administrator PDA]
+            GlobalPDA[Global Config PDA]
+            TreasuryPDA[Treasury Vault PDA]
         end
         
-        subgraph "External DEXs"
+        subgraph "Strategy Vaults by Risk Level"
+            SV_Low[Low Risk<br>Strategy Vault]
+            SV_Med[Medium Risk<br>Strategy Vault]
+            SV_High[High Risk<br>Strategy Vault]
+        end
+        
+        subgraph "Token Accounts"
+            TA_Low[Low Risk<br>Token Account]
+            TA_Med[Medium Risk<br>Token Account]
+            TA_High[High Risk<br>Token Account]
+            TA_Treasury[Treasury<br>Token Account]
+        end
+        
+        subgraph "User Accounts"
+            UserPDA1[Depositor<br>Account 1]
+            UserPDA2[Depositor<br>Account 2]
+            UserPDA3[Depositor<br>Account 3]
+        end
+        
+        subgraph "External Liquidity"
             DEX1[DEX 1]
             DEX2[DEX 2]
             DEX3[DEX 3]
         end
     end
     
-    subgraph "Off-chain Components"
-        UI[Frontend UI]
-        BOT[Arbitrage Bot]
-        MONITOR[Monitoring System]
+    %% Off-chain Components
+    subgraph "Client Applications"
+        UI[Frontend<br>Dashboard]
+        SDK[SDK]
+        Monitor[Monitoring<br>System]
     end
     
-    ADMIN -->|Manages| GLOBAL
-    GLOBAL -->|Configures| SV1
-    GLOBAL -->|Configures| SV2
-    GLOBAL -->|Configures| SV3
-    GLOBAL -->|Configures| TREASURY
+    %% Relationships - Administration
+    Admin -->|Initialize & Manage| AdminPDA
+    AdminPDA -->|Authorize| GlobalPDA
+    GlobalPDA -->|Configure| SV_Low
+    GlobalPDA -->|Configure| SV_Med
+    GlobalPDA -->|Configure| SV_High
+    GlobalPDA -->|Configure| TreasuryPDA
     
-    SV1 -.->|Associated With| TA_SV1
-    SV2 -.->|Associated With| TA_SV2
-    SV3 -.->|Associated With| TA_SV3
-    TREASURY -.->|Associated With| TA_TREASURY
+    %% Relationships - User Operations
+    User -->|Interact| UI
+    UI -->|Use| SDK
+    SDK -->|Call Instructions| GlobalPDA
     
-    DA1 -->|Deposits To| SV1
-    DA2 -->|Deposits To| SV2
-    DA3 -->|Deposits To| SV3
+    %% Relationships - Token Flow
+    User -->|Deposit| UserPDA1
+    User -->|Deposit| UserPDA2
+    User -->|Deposit| UserPDA3
     
-    BOT -->|Monitors| DEX1
-    BOT -->|Monitors| DEX2
-    BOT -->|Monitors| DEX3
+    UserPDA1 -.->|Track Deposits| SV_Low
+    UserPDA2 -.->|Track Deposits| SV_Med
+    UserPDA3 -.->|Track Deposits| SV_High
     
-    BOT -->|Executes Trades| TA_SV1
-    BOT -->|Executes Trades| TA_SV2
-    BOT -->|Executes Trades| TA_SV3
+    SV_Low -.->|Hold Funds| TA_Low
+    SV_Med -.->|Hold Funds| TA_Med
+    SV_High -.->|Hold Funds| TA_High
+    TreasuryPDA -.->|Hold Profits| TA_Treasury
     
-    TA_SV1 -->|Transfers Profit| TA_TREASURY
-    TA_SV2 -->|Transfers Profit| TA_TREASURY
-    TA_SV3 -->|Transfers Profit| TA_TREASURY
+    %% Relationships - Arbitrage Operations
+    Bot -->|Monitor| DEX1
+    Bot -->|Monitor| DEX2
+    Bot -->|Monitor| DEX3
     
-    TA_TREASURY -->|Distributes Profit| DA1
-    TA_TREASURY -->|Distributes Profit| DA2
-    TA_TREASURY -->|Distributes Profit| DA3
+    Bot -->|Execute Trades| TA_Low
+    Bot -->|Execute Trades| TA_Med
+    Bot -->|Execute Trades| TA_High
     
-    UI -->|Interacts With| DA1
-    UI -->|Interacts With| DA2
-    UI -->|Interacts With| DA3
+    TA_Low -->|Transfer Profit| TA_Treasury
+    TA_Med -->|Transfer Profit| TA_Treasury
+    TA_High -->|Transfer Profit| TA_Treasury
     
-    MONITOR -->|Tracks| SV1
-    MONITOR -->|Tracks| SV2
-    MONITOR -->|Tracks| SV3
-    MONITOR -->|Tracks| TREASURY
+    TA_Treasury -->|Distribute| UserPDA1
+    TA_Treasury -->|Distribute| UserPDA2
+    TA_Treasury -->|Distribute| UserPDA3
+    
+    %% Monitoring
+    Monitor -->|Track| SV_Low
+    Monitor -->|Track| SV_Med
+    Monitor -->|Track| SV_High
+    Monitor -->|Track| TreasuryPDA
+    Monitor -->|Display| UI
+```
+
+### Architecture Overview
+
+This diagram provides a clearer view of the system's core components and data flow:
+
+```mermaid
+flowchart TD
+    %% Define main actors and components
+    User([Users])
+    Admin([Administrators])
+    Bot([Arbitrage Bot])
+    
+    %% Define main system components
+    subgraph "The Nyx Weave Platform"
+        direction TB
+        
+        subgraph "Core System"
+            direction LR
+            GlobalConfig[Global Config]
+            AdminControl[Admin Control]
+            TreasurySystem[Treasury System]
+        end
+        
+        subgraph "Strategy Layer"
+            direction LR
+            LowRisk[Low Risk Strategy]
+            MedRisk[Medium Risk Strategy]
+            HighRisk[High Risk Strategy]
+        end
+        
+        subgraph "User Layer"
+            direction LR
+            Deposits[Deposit Management]
+            Withdrawals[Withdrawal System]
+            ProfitClaims[Profit Distribution]
+        end
+        
+        subgraph "Execution Layer"
+            direction LR
+            OpportunityDetection[Opportunity Detection]
+            TradeExecution[Trade Execution]
+            ProfitSecuring[Profit Securing]
+        end
+    end
+    
+    subgraph "External Systems"
+        direction TB
+        DEXs[Decentralized Exchanges]
+        Wallets[User Wallets]
+    end
+    
+    %% Define relationships
+    Admin -->|Configure| AdminControl
+    AdminControl -->|Set Parameters| GlobalConfig
+    GlobalConfig -->|Configure| Strategy Layer
+    GlobalConfig -->|Configure| TreasurySystem
+    
+    User -->|Connect Wallet| Wallets
+    Wallets -->|Authorize| User Layer
+    
+    User -->|Request| Deposits
+    User -->|Request| Withdrawals
+    User -->|Request| ProfitClaims
+    
+    Deposits -->|Fund| Strategy Layer
+    Strategy Layer -->|Return Funds| Withdrawals
+    Strategy Layer -->|Generate Profits| TreasurySystem
+    TreasurySystem -->|Distribute| ProfitClaims
+    ProfitClaims -->|Pay| User
+    
+    Bot -->|Monitor| DEXs
+    Bot -->|Control| Execution Layer
+    OpportunityDetection -->|Identify| DEXs
+    TradeExecution -->|Execute on| DEXs
+    TradeExecution -->|Use Capital from| Strategy Layer
+    ProfitSecuring -->|Transfer to| TreasurySystem
+    
+    %% Data flow
+    Strategy Layer -.->|Capital Flow| Execution Layer
+    Execution Layer -.->|Profit Flow| TreasurySystem
+    TreasurySystem -.->|Profit Distribution| User Layer
 ```
 
 ### Deposit Flow
@@ -382,9 +483,9 @@ graph TD
         D -->|4b. Valid| F[Fetch Depositor Account]
         
         F -->|5. Fetch Strategy Vault| G[Calculate User's Share]
-        G -->|6. Formula:<br>user_share = user_deposit / total_deposits| H[Calculate Profit Amount]
+        G -->|6. Calculate Share Based on Deposit| H[Calculate Profit Amount]
         
-        H -->|7. Formula:<br>profit = user_share * strategy_profit * (1 - fee_bps/10000)| I{Profit > 0?}
+        H -->|7. Apply Platform Fee| I{Profit > 0?}
         I -->|8a. No Profit| E
         I -->|8b. Has Profit| J[Transfer Tokens]
         
