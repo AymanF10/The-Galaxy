@@ -331,80 +331,37 @@ This diagram provides a clearer view of the system's core components and data fl
 
 ```mermaid
 flowchart TD
-    %% Define main actors and components
     User([Users])
     Admin([Administrators])
     Bot([Arbitrage Bot])
     
-    %% Define main system components
-    subgraph "The Nyx Weave Platform"
-        direction TB
-        
-        subgraph "Core System"
-            direction LR
-            GlobalConfig[Global Config]
-            AdminControl[Admin Control]
-            TreasurySystem[Treasury System]
-        end
-        
-        subgraph "Strategy Layer"
-            direction LR
-            LowRisk[Low Risk Strategy]
-            MedRisk[Medium Risk Strategy]
-            HighRisk[High Risk Strategy]
-        end
-        
-        subgraph "User Layer"
-            direction LR
-            Deposits[Deposit Management]
-            Withdrawals[Withdrawal System]
-            ProfitClaims[Profit Distribution]
-        end
-        
-        subgraph "Execution Layer"
-            direction LR
-            OpportunityDetection[Opportunity Detection]
-            TradeExecution[Trade Execution]
-            ProfitSecuring[Profit Securing]
-        end
-    end
+    CoreSystem[Core System]
+    StrategyLayer[Strategy Layer]
+    UserLayer[User Layer]
+    ExecutionLayer[Execution Layer]
     
-    subgraph "External Systems"
-        direction TB
-        DEXs[Decentralized Exchanges]
-        Wallets[User Wallets]
-    end
+    DEXs[Decentralized Exchanges]
+    Wallets[User Wallets]
     
-    %% Define relationships
-    Admin -->|Configure| AdminControl
-    AdminControl -->|Set Parameters| GlobalConfig
-    GlobalConfig -->|Configure| Strategy Layer
-    GlobalConfig -->|Configure| TreasurySystem
+    Admin -->|Configure| CoreSystem
+    CoreSystem -->|Configure| StrategyLayer
+    CoreSystem -->|Manage| UserLayer
     
-    User -->|Connect Wallet| Wallets
-    Wallets -->|Authorize| User Layer
+    User -->|Connect| Wallets
+    Wallets -->|Authorize| UserLayer
     
-    User -->|Request| Deposits
-    User -->|Request| Withdrawals
-    User -->|Request| ProfitClaims
-    
-    Deposits -->|Fund| Strategy Layer
-    Strategy Layer -->|Return Funds| Withdrawals
-    Strategy Layer -->|Generate Profits| TreasurySystem
-    TreasurySystem -->|Distribute| ProfitClaims
-    ProfitClaims -->|Pay| User
+    User -->|Deposit/Withdraw| UserLayer
+    UserLayer -->|Fund| StrategyLayer
+    StrategyLayer -->|Return Funds| UserLayer
     
     Bot -->|Monitor| DEXs
-    Bot -->|Control| Execution Layer
-    OpportunityDetection -->|Identify| DEXs
-    TradeExecution -->|Execute on| DEXs
-    TradeExecution -->|Use Capital from| Strategy Layer
-    ProfitSecuring -->|Transfer to| TreasurySystem
+    Bot -->|Control| ExecutionLayer
+    ExecutionLayer -->|Execute on| DEXs
+    ExecutionLayer -->|Use Capital from| StrategyLayer
+    ExecutionLayer -->|Transfer Profit to| CoreSystem
     
-    %% Data flow
-    Strategy Layer -.->|Capital Flow| Execution Layer
-    Execution Layer -.->|Profit Flow| TreasurySystem
-    TreasurySystem -.->|Profit Distribution| User Layer
+    CoreSystem -->|Distribute Profit| UserLayer
+    UserLayer -->|Pay| User
 ```
 
 ### Deposit Flow
