@@ -3,75 +3,179 @@
 A decentralized intra-pool arbitrage platform built on Solana, leveraging ephemeral rollups for optimized transaction efficiency.
 
 ## Table of Contents
-- [Overview](#overview)
+- [Project Background](#project-background)
+- [Problem Statement](#problem-statement)
+- [Solution Overview](#solution-overview)
 - [Key Features](#key-features)
 - [Architecture](#architecture)
+  - [System Components](#system-components)
   - [Smart Contract Structure](#smart-contract-structure)
   - [Account Structure](#account-structure)
-  - [Program Instructions](#program-instructions)
+- [Backend Systems](#backend-systems)
+  - [Price Monitoring System](#price-monitoring-system)
+  - [Arbitrage Execution Engine](#arbitrage-execution-engine)
 - [System Flow Charts](#system-flow-charts)
   - [Platform Architecture](#platform-architecture)
-  - [Architecture Overview](#architecture-overview)
   - [Deposit Flow](#deposit-flow)
   - [Arbitrage Execution Flow](#arbitrage-execution-flow)
   - [Profit Distribution Flow](#profit-distribution-flow)
-  - [Withdrawal Flow](#withdrawal-flow)
-- [Data Model Relationships](#data-model-relationships)
-- [User Flow](#user-flow)
 - [Technical Implementation](#technical-implementation)
   - [Ephemeral Rollups Integration](#ephemeral-rollups-integration)
   - [Risk Management](#risk-management)
   - [Profit Distribution Algorithm](#profit-distribution-algorithm)
-- [Frontend Interface](#frontend-interface)
-- [SDK](#sdk)
+- [Development Components](#development-components)
+  - [Frontend Interface](#frontend-interface)
+  - [SDK](#sdk)
 - [Technical Stack](#technical-stack)
 - [Development Setup](#development-setup)
-  - [Prerequisites](#prerequisites)
-  - [Installation](#installation)
-  - [Configuration](#configuration)
 - [Testing](#testing)
-  - [Unit Tests](#unit-tests)
-  - [Integration Tests](#integration-tests)
 - [Security Considerations](#security-considerations)
-- [License](#license)
 
-## Overview
+## Project Background
 
-The Nyx Weave is an advanced automated arbitrage platform built on Solana that enables users to deposit funds into risk-stratified strategy vaults. These vaults serve as capital pools for executing profitable arbitrage opportunities across Solana's DeFi ecosystem. The platform leverages Solana's high-performance capabilities and enhances them with ephemeral rollups to achieve near-instantaneous trade execution.
+The Nyx Weave emerges from the complex landscape of decentralized finance, addressing critical challenges in arbitrage trading through innovative blockchain technology.
 
-The platform is designed with a focus on security, transparency, and efficiency. All user funds are stored in segregated Program Derived Addresses (PDAs) with strict access controls, while profits are tracked on-chain and distributed proportionally to depositors based on their contribution to the strategy vault.
+## Problem Statement
+
+Traditional arbitrage trading suffers from:
+- High technical barriers to entry
+- Significant capital requirements
+- Rapid, time-sensitive execution windows
+- Risk of front-running
+- High transaction costs
+
+## Solution Overview
 
 ```mermaid
-graph TD
-    A[Users] -->|Deposit Funds| B[Strategy Vaults]
-    B -->|Execute Trades| C[Arbitrage Bot]
-    C -->|Capture Profit| D[Treasury Vault]
-    D -->|Distribute Profits| A
-    E[Admin] -->|Configure Platform| F[Global Config]
-    F -->|Set Parameters| B
-    F -->|Set Parameters| C
+flowchart TD
+    A[Decentralized Arbitrage Platform]
+    A --> B[Risk-Stratified Vaults]
+    A --> C[Automated Execution]
+    A --> D[Transparent Profit Distribution]
+    
+    B --> B1[Conservative Vault]
+    B --> B2[Moderate Vault]
+    B --> B3[Aggressive Vault]
+    
+    C --> C1[Price Monitoring]
+    C --> C2[Arbitrage Bot]
+    C --> C3[Ephemeral Rollups]
+    
+    D --> D1[On-Chain Tracking]
+    D --> D2[Proportional Allocation]
+```
+
+## Backend Systems
+
+### Price Monitoring System
+
+The ts-backend is a critical component responsible for identifying arbitrage opportunities across Solana's decentralized exchanges.
+
+#### Architecture
+
+```mermaid
+flowchart TD
+    subgraph "Price Monitoring Backend"
+        Scheduler[Periodic Scheduler]
+        PriceQuoteService[Price Quote Service]
+        ConfigManager[Configuration Manager]
+        LoggingSystem[Logging System]
+    end
+    
+    subgraph "External Systems"
+        SolanaRPC[Solana RPC]
+        LiquidityPools[DEX Liquidity Pools]
+    end
+    
+    subgraph "Arbitrage Execution"
+        ArbitrageBot[Arbitrage Execution Bot]
+        OnChainProgram[Solana Program]
+    end
+    
+    Scheduler -->|Trigger| PriceQuoteService
+    PriceQuoteService -->|Query| SolanaRPC
+    SolanaRPC -->|Fetch Data| LiquidityPools
+    
+    PriceQuoteService -->|Identify Opportunities| ArbitrageBot
+    ArbitrageBot -->|Execute| OnChainProgram
+```
+
+#### Detailed Flow
+
+```mermaid
+sequenceDiagram
+    participant Scheduler as Periodic Scheduler
+    participant PriceQuote as Price Quote Service
+    participant RPC as Solana RPC
+    participant DEX as Liquidity Pools
+    participant Bot as Arbitrage Bot
+    
+    loop Every 30 Seconds
+        Scheduler->>PriceQuote: Trigger Price Check
+        PriceQuote->>RPC: Query Pool States
+        RPC->>DEX: Fetch Current Prices
+        DEX-->>RPC: Return Price Data
+        RPC-->>PriceQuote: Provide Price Information
+        
+        alt Arbitrage Opportunity Detected
+            PriceQuote-->>Bot: Trigger Execution
+            Bot->>Bot: Validate Opportunity
+            Bot->>Bot: Prepare Transaction
+        end
+    end
+```
+
+#### Implementation Details
+
+```typescript
+class PriceQuoteService {
+    private connection: Connection;
+    private pools: PoolConfig[];
+
+    async getPriceQuotes(): Promise<PriceQuote[]> {
+        const quotes: PriceQuote[] = [];
+        
+        for (const pool of this.pools) {
+            const swapQuote = await this.calculateSwapQuote(pool);
+            
+            if (this.isArbitrageOpportunity(swapQuote)) {
+                quotes.push(swapQuote);
+            }
+        }
+        
+        return quotes;
+    }
+
+    private isArbitrageOpportunity(quote: SwapQuote): boolean {
+        // Sophisticated opportunity detection logic
+        return quote.profitPotential > this.minimumProfitThreshold;
+    }
+}
+```
+
+### Arbitrage Execution Engine
+
+```mermaid
+flowchart TD
+    A[Arbitrage Opportunity] --> B{Validation}
+    B -->|Valid| C[Transaction Preparation]
+    B -->|Invalid| D[Discard]
+    
+    C --> E[Ephemeral Rollup Creation]
+    E --> F[Multi-DEX Execution]
+    F --> G[Profit Calculation]
+    G --> H[Treasury Update]
+    H --> I[User Profit Distribution]
 ```
 
 ## Key Features
 
-- **Risk-Stratified Strategy Vaults**: Multiple vaults with different risk profiles allow users to choose their preferred risk-reward balance. Each vault has specific parameters that determine its trading strategy and risk tolerance.
-
-- **Automated Arbitrage Execution**: The platform utilizes ephemeral rollups for high-performance trade execution, allowing it to capture fleeting arbitrage opportunities with minimal latency. The arbitrage bot continuously monitors price discrepancies across various Solana liquidity pools.
-
-- **Transparent Profit Distribution**: All profits are tracked on-chain and distributed proportionally to depositors based on their share of the strategy vault. The distribution mechanism ensures fair allocation of profits while incentivizing larger deposits.
-
-- **Secure Fund Management**: User funds are stored in segregated PDAs with robust access controls. The platform implements multiple security measures to protect user assets, including:
-  - Strict validation of transaction signers
-  - Checks for sufficient balances before operations
-  - Prevention of double-spending and front-running
-
-- **Real-time Performance Monitoring**: The dashboard provides comprehensive insights into platform performance, including:
-  - Total Value Locked (TVL)
-  - Historical profit metrics
-  - Trade success rates
-  - Individual user portfolio performance
-
-- **Multi-token Support**: The platform supports multiple SPL tokens, allowing users to participate in arbitrage strategies across various assets.
+- **Risk-Stratified Strategy Vaults**
+- **Automated Arbitrage Execution**
+- **Transparent Profit Distribution**
+- **Secure Fund Management**
+- **Real-time Performance Monitoring**
+- **Multi-token Support**
 
 ## Architecture
 
@@ -325,45 +429,6 @@ flowchart TB
     Monitor -->|Display| UI
 ```
 
-### Architecture Overview
-
-This diagram provides a clearer view of the system's core components and data flow:
-
-```mermaid
-flowchart TD
-    User([Users])
-    Admin([Administrators])
-    Bot([Arbitrage Bot])
-    
-    CoreSystem[Core System]
-    StrategyLayer[Strategy Layer]
-    UserLayer[User Layer]
-    ExecutionLayer[Execution Layer]
-    
-    DEXs[Decentralized Exchanges]
-    Wallets[User Wallets]
-    
-    Admin -->|Configure| CoreSystem
-    CoreSystem -->|Configure| StrategyLayer
-    CoreSystem -->|Manage| UserLayer
-    
-    User -->|Connect| Wallets
-    Wallets -->|Authorize| UserLayer
-    
-    User -->|Deposit/Withdraw| UserLayer
-    UserLayer -->|Fund| StrategyLayer
-    StrategyLayer -->|Return Funds| UserLayer
-    
-    Bot -->|Monitor| DEXs
-    Bot -->|Control| ExecutionLayer
-    ExecutionLayer -->|Execute on| DEXs
-    ExecutionLayer -->|Use Capital from| StrategyLayer
-    ExecutionLayer -->|Transfer Profit to| CoreSystem
-    
-    CoreSystem -->|Distribute Profit| UserLayer
-    UserLayer -->|Pay| User
-```
-
 ### Deposit Flow
 
 This diagram illustrates the detailed flow of a user deposit operation:
@@ -455,195 +520,6 @@ graph TD
     
     N -->|13. Return Success| B
     B -->|14. Update UI| A
-```
-
-### Withdrawal Flow
-
-This diagram shows the process of a user withdrawing funds:
-
-```mermaid
-graph TD
-    A[User] -->|1. Initiates Withdrawal| B[Frontend UI]
-    B -->|2. Calls user_withdraw Instruction| C[The Nyx Weave Program]
-    
-    subgraph "The Nyx Weave Program"
-        C -->|3. Validate Parameters| D{Validation}
-        D -->|4a. Invalid| E[Return Error]
-        D -->|4b. Valid| F{Strategy Delegated?}
-        
-        F -->|5a. Is Delegated| G[Return VaultInDelegation Error]
-        F -->|5b. Not Delegated| H[Check User Balance]
-        
-        H -->|6. Validate| I{Sufficient Balance?}
-        I -->|7a. Insufficient| J[Return InsufficientFunds Error]
-        I -->|7b. Sufficient| K[Transfer Tokens]
-        
-        K -->|8. Transfer From| L[Strategy Vault Token Account]
-        L -->|9. Transfer To| M[User Token Account]
-        
-        M -->|10. Update| N[Strategy Vault PDA]
-        N -->|11. Update| O[Depositor Account PDA]
-        O -->|12. Emit WithdrawEvent| P[Event Log]
-    end
-    
-    P -->|13. Return Success| B
-    B -->|14. Update UI| A
-```
-
-## Data Model Relationships
-
-This diagram shows the detailed relationships between all data structures in the system:
-
-```mermaid
-classDiagram
-    class Administrator {
-        +administrators: Vec<Pubkey>
-        +administrators_bump: u8
-        +initialize()
-        +validate_admin(Pubkey)
-    }
-    
-    class GlobalConfig {
-        +fee_bps: u64
-        +admin: Pubkey
-        +max_retries: u8
-        +min_profit_threshold: u64
-        +global_config_bump: u8
-        +initialize(fee_bps, min_profit_threshold, max_retries)
-        +update_parameters(fee_bps, min_profit_threshold, max_retries)
-        +validate_profit_threshold(amount)
-    }
-    
-    class StrategyVault {
-        +deposit_token_mint: Pubkey
-        +total_deposits: u64
-        +created_at: i64
-        +risk_level: u8
-        +is_active: bool
-        +is_delegated: bool
-        +total_profit: u64
-        +strategy_vault_bump: u8
-        +initialize(token_mint, risk_level)
-        +deposit(amount)
-        +withdraw(amount)
-        +add_profit(amount)
-        +delegate()
-        +undelegate()
-        +deactivate()
-    }
-    
-    class TreasuryVault {
-        +treasury_admin: Pubkey
-        +total_profits_secured: u64
-        +total_profits_distributed: u64
-        +last_distribution_time: i64
-        +treasury_vault_bump: u8
-        +initialize(admin)
-        +secure_profit(amount)
-        +distribute_profit(amount)
-        +calculate_available_profit()
-    }
-    
-    class DepositorAccount {
-        +depositor: Pubkey
-        +total_amount_deposited: u64
-        +last_deposit_time: i64
-        +depositor_bump: u8
-        +initialize(depositor)
-        +deposit(amount)
-        +withdraw(amount)
-        +calculate_share(strategy_vault)
-    }
-    
-    class TokenAccount {
-        +mint: Pubkey
-        +owner: Pubkey
-        +amount: u64
-        +transfer(destination, amount)
-        +get_balance()
-    }
-    
-    class ArbitrageExecution {
-        +strategy_vault: Pubkey
-        +amount: u64
-        +timestamp: i64
-        +success: bool
-        +profit: u64
-        +execute()
-        +calculate_profit()
-        +record_result()
-    }
-    
-    Administrator "1" --> "1" GlobalConfig : authorizes
-    GlobalConfig "1" --> "*" StrategyVault : configures
-    GlobalConfig "1" --> "1" TreasuryVault : manages
-    StrategyVault "1" --> "*" DepositorAccount : tracks deposits for
-    StrategyVault "1" --> "1" TokenAccount : holds funds in
-    TreasuryVault "1" --> "1" TokenAccount : holds profits in
-    DepositorAccount "1" --> "1" TokenAccount : user funds from/to
-    ArbitrageExecution --> "1" StrategyVault : executes on
-    ArbitrageExecution --> "1" TreasuryVault : transfers profit to
-```
-
-## User Flow
-
-The following sequence diagram illustrates the typical user interaction with the platform:
-
-```mermaid
-sequenceDiagram
-    actor User
-    participant UI as Frontend UI
-    participant Program as Nyx Weave Program
-    participant Bot as Arbitrage Bot
-    participant DEX as DEX Platforms
-    participant Treasury as Treasury Vault
-    
-    User->>UI: Connect Wallet
-    UI->>Program: Fetch Available Strategies
-    Program->>UI: Return Strategy List
-    
-    User->>UI: Select Risk Level (1-3)
-    User->>UI: Input Deposit Amount
-    UI->>User: Display Estimated Returns
-    
-    User->>UI: Confirm Deposit
-    UI->>Program: Create Deposit Transaction
-    Program->>Program: Validate Parameters
-    Program->>Program: Create/Update Depositor Account
-    Program->>Program: Transfer Tokens to Strategy Vault
-    Program->>Program: Update Strategy Vault State
-    Program->>UI: Confirm Deposit Success
-    UI->>User: Display Updated Balance
-    
-    Note over Bot,DEX: Arbitrage Execution (Automated)
-    Bot->>DEX: Monitor Price Discrepancies
-    Bot->>Program: Execute Arbitrage When Profitable
-    Program->>DEX: Execute Trade
-    DEX->>Program: Return Trade Result
-    Program->>Treasury: Transfer Profit
-    Program->>Program: Update Profit Metrics
-    
-    User->>UI: View Portfolio
-    UI->>Program: Fetch User's Deposits and Profits
-    Program->>UI: Return User Data
-    UI->>User: Display Portfolio Stats
-    
-    User->>UI: Request Profit Claim
-    UI->>Program: Process Claim Transaction
-    Program->>Program: Calculate User's Share
-    Program->>Treasury: Request Profit Distribution
-    Treasury->>User: Transfer Profit to User Wallet
-    Program->>UI: Confirm Claim Success
-    UI->>User: Display Updated Balance
-    
-    User->>UI: Request Withdrawal
-    UI->>Program: Process Withdrawal Transaction
-    Program->>Program: Validate Withdrawal Request
-    Program->>Program: Transfer Tokens to User
-    Program->>Program: Update Strategy Vault State
-    Program->>Program: Update Depositor Account
-    Program->>UI: Confirm Withdrawal Success
-    UI->>User: Display Updated Balance
 ```
 
 ## Technical Implementation
@@ -938,22 +814,20 @@ await client.claimProfit({
 
 ## Technical Stack
 
-- **Blockchain**: Solana
-- **Smart Contract Framework**: Anchor v0.31.1
-- **Performance Optimization**: Ephemeral Rollups SDK v0.2.5
-- **Token Management**: SPL Token v0.4.13
-- **Frontend**: 
-  - Next.js
-  - React
-  - TailwindCSS
-  - Lucide React (icons)
-- **Wallet Integration**: 
-  - @solana/wallet-adapter-react
-  - @solana/wallet-adapter-react-ui
-- **Testing**: 
-  - Mocha
-  - Chai
-  - ts-mocha
+### Blockchain
+- Solana
+- Anchor Framework
+- SPL Token
+
+### Backend
+- TypeScript
+- Node.js
+- Solana Web3.js
+
+### Frontend
+- Next.js
+- React
+- TailwindCSS
 
 ## Development Setup
 
@@ -1052,8 +926,3 @@ The platform implements several security measures to protect user funds and ensu
 6. **Error Handling**: Comprehensive error handling with specific error codes for different failure scenarios.
 
 7. **Transaction Retry Limits**: Maximum retry attempts for failed transactions to prevent resource exhaustion.
-
-## License
-
-
-
