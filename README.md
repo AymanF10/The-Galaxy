@@ -926,3 +926,137 @@ The platform implements several security measures to protect user funds and ensu
 6. **Error Handling**: Comprehensive error handling with specific error codes for different failure scenarios.
 
 7. **Transaction Retry Limits**: Maximum retry attempts for failed transactions to prevent resource exhaustion.
+
+## Ephemeral Rollups Detailed Structure
+
+### Visualization Diagrams
+
+#### 1. User Flow Diagram
+```mermaid
+graph TD
+    A[User] -->|1. Connect Wallet| B[Frontend UI]
+    B -->|2. Select Strategy Vault| C{Choose Risk Level}
+    C -->|Low Risk| D[Conservative Vault]
+    C -->|Medium Risk| E[Moderate Vault]
+    C -->|High Risk| F[Aggressive Vault]
+    
+    D -->|3. Deposit Tokens| G[Deposit Instruction]
+    E -->|3. Deposit Tokens| G
+    F -->|3. Deposit Tokens| G
+    
+    G -->|4. Validate Deposit| H[The Nyx Weave Program]
+    H -->|5. Update User Account| I[Depositor PDA]
+    I -->|6. Track Deposits| J[Strategy Vault]
+    
+    J -->|7. Arbitrage Execution| K[Arbitrage Bot]
+    K -->|8. Generate Profits| L[Treasury Vault]
+    
+    L -->|9. Claim Profits| M[Profit Claim Instruction]
+    M -->|10. Distribute Profits| A
+```
+
+#### 2. Ephemeral Rollup Architecture
+```mermaid
+flowchart TD
+    A[Arbitrage Opportunity Detected] -->|1. Initiate| B[Ephemeral Rollups Module]
+    
+    subgraph "Ephemeral Rollup Components"
+        B --> C[Commitment Manager]
+        B --> D[Delegation State Manager]
+        B --> E[Transaction Processor]
+        B --> F[Verification System]
+    end
+    
+    C -->|Create Commitment| G[Commitment Log PDA]
+    D -->|Temporary Authority| H[Delegation State PDA]
+    
+    E -->|Batch Transactions| I{Multiple DEX Trades}
+    I -->|Trade 1| J[DEX 1]
+    I -->|Trade 2| K[DEX 2]
+    
+    F -->|Verify Results| L[Update Commitment Log]
+    L -->|Release Authority| M[Restore Original Vault State]
+    
+    M -->|Transfer Profits| N[Treasury Vault]
+```
+
+#### 3. Instructions Inside Ephemeral Rollup
+```mermaid
+classDiagram
+    class EphemeralRollupInstructions {
+        +create_commitment(params: ArbitrageParams)
+        +delegate_authority(delegation_id: Pubkey)
+        +execute_batch_trades(commitment_id: Pubkey)
+        +verify_execution_results(commitment_id: Pubkey)
+        +transfer_profits(actual_profit: u64)
+        +release_delegation(delegation_id: Pubkey)
+    }
+    
+    class ArbitrageParams {
+        +token_pairs: Vec<TokenPair>
+        +expected_profit: u64
+        +max_slippage: u64
+        +deadline: i64
+    }
+    
+    class ExecutionResult {
+        +success: bool
+        +actual_profit: u64
+        +error_code: Option<u8>
+    }
+```
+
+#### 4. Data Holding Locations
+```mermaid
+graph TD
+    subgraph "On-Chain PDAs"
+        A[Commitment Log PDA]
+        B[Delegation State PDA]
+        C[Strategy Vault PDA]
+        D[Treasury Vault PDA]
+        E[Depositor Account PDA]
+    end
+    
+    subgraph "Off-Chain Storage"
+        F[Event Logs]
+        G[Monitoring System]
+        H[Frontend Database]
+    end
+    
+    subgraph "Blockchain State"
+        I[Global Configuration]
+        J[Token Accounts]
+    end
+    
+    A -->|Store Execution Details| F
+    B -->|Track Delegation| G
+    C -->|Manage Funds| J
+    D -->|Collect Profits| I
+    E -->|User Deposit Info| H
+```
+
+#### 5. Data Delegation Flow
+```mermaid
+sequenceDiagram
+    participant User
+    participant StrategyVault
+    participant DelegationState
+    participant EphemeralRollup
+    participant DEXs
+    participant TreasuryVault
+    
+    User->>StrategyVault: Deposit Funds
+    
+    EphemeralRollup->>DelegationState: Request Temporary Authority
+    DelegationState->>StrategyVault: Delegate Limited Permissions
+    
+    EphemeralRollup->>DEXs: Execute Batch Trades
+    DEXs-->>StrategyVault: Return Traded Assets
+    
+    StrategyVault->>TreasuryVault: Transfer Profits
+    
+    EphemeralRollup->>DelegationState: Release Authority
+    DelegationState->>StrategyVault: Restore Original State
+```
+
+
