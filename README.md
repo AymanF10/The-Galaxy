@@ -1038,25 +1038,24 @@ graph TD
 #### 5. Data Delegation Flow
 ```mermaid
 sequenceDiagram
-    participant User
-    participant StrategyVault
-    participant DelegationState
-    participant EphemeralRollup
-    participant DEXs
-    participant TreasuryVault
+    participant Arbitrage Opportunity
+    participant Ephemeral Rollup Module
+    participant Delegation Manager
+    participant Strategy Vault
+    participant Decentralized Exchanges
+    participant Treasury Vault
     
-    User->>StrategyVault: Deposit Funds
+    Arbitrage Opportunity->>Ephemeral Rollup Module: Detect Opportunity
+    Ephemeral Rollup Module->>Delegation Manager: Request Temporary Authority
+    Delegation Manager->>Strategy Vault: Authorize Limited Access
     
-    EphemeralRollup->>DelegationState: Request Temporary Authority
-    DelegationState->>StrategyVault: Delegate Limited Permissions
+    Ephemeral Rollup Module->>Decentralized Exchanges: Execute Batch Trades
+    Decentralized Exchanges-->Strategy Vault: Return Traded Assets
     
-    EphemeralRollup->>DEXs: Execute Batch Trades
-    DEXs-->>StrategyVault: Return Traded Assets
+    Strategy Vault->>Treasury Vault: Transfer Realized Profits
     
-    StrategyVault->>TreasuryVault: Transfer Profits
-    
-    EphemeralRollup->>DelegationState: Release Authority
-    DelegationState->>StrategyVault: Restore Original State
+    Ephemeral Rollup Module->>Delegation Manager: Revoke Authority
+    Delegation Manager->>Strategy Vault: Restore Original State
 ```
 
 
