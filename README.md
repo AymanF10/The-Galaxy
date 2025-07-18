@@ -19,25 +19,100 @@ The project follows a modular architecture with clear separation of concerns:
 
 ### Program Structure
 
-![Program Structure](https://mermaid.ink/img/pako:eNp1ksFugzAMhl_F8mkS6gvkUKmHHSa12-XSy8YhgdJoEKMkVFXVdy9JWdWtW3Ow_X_-bSs-C2UNikyYrUVxgY-Dh8YgwU5ZR_DhsNlBjd5ZCR-wnYDXGmyDgZCxPcGpB0_Qo_MILTqPYJVDQnAIyqKFRlkJGqHqLFUgWvLgdpQkTVFKVEgSjRrPGKxGCZIiTZEkOXQUHT0LpWwPzuPQkZNQo5XQdR4lSHQSJMoTfFNWQkNRgkYnQWLQdxLEGR_zZZYvnvL5fJmv5_PVKs_X2WK5fMxWy-VqtVjkq-wh-5vdZPdZ_jP7PzPbYVDNjfpv9sBuVN3Qm6Jb1Lfqm-pKfVdXqitVN6rrm_4XqBLzJQ?type=png)
+```mermaid
+flowchart TD
+    Program["DeFi Strategy Vault Program"]
+    Program --> Constants["Constants Module"]
+    Program --> Error["Error Module"]
+    Program --> Instructions["Instructions Module"]
+    Program --> State["State Module"]
+    
+    Instructions --> Init["Initialize Instructions"]
+    Instructions --> Create["Create Strategy Instructions"]
+    Instructions --> Deposit["User Deposit Instructions"]
+    Instructions --> Withdraw["User Withdraw Instructions"]
+    
+    State --> Admin["Administrator Account"]
+    State --> Global["Global Config Account"]
+    State --> Treasury["Treasury Vault Account"]
+    State --> Strategy["Strategy Vault Account"]
+    State --> Depositor["Depositor Account"]
+```
 
 ## Program Flows
 
 ### Initialization Flow
 
-![Initialization Flow](https://mermaid.ink/img/pako:eNp9kc9OwzAMxl8l8mmT1r7ADoiDkJA4cOGyS9OYNVqTKHEZQuq7k7ZMQmPbyfb3-_zH9lkZtCRyaQ-I8gKfg4fWEsFeO0_w6bE9QIPBOwVfsJuBNwZcS4GQdT3BaQBPMKAPCC0FjxAMBUJwCNqhg1Y7BQahPjiuQHYUwO8pSdqykqiRJFoMnjE4gxIURZoiSfLoKTp6FirlBvABh568hAadgr73KEFiUCBRneCbdhJaihIMBgUSo76TIM74WCyLYvWUz-fLYjNfrzdFsckWy-VjVi-X6_Vqka-zh-xvdpPdZ_nP7P_MbIdBtTfqv9kDu1F1Q2-K7lDfqm-qK_VdXamuVN2orn_6X5Ib6Hs?type=png)
+```mermaid
+sequenceDiagram
+    actor Deployer
+    actor Admin
+    participant AdminAcc as Administrator Account
+    participant GlobalCfg as Global Config
+    participant Treasury as Treasury Vault
+    
+    Deployer->>AdminAcc: init_admins(admin_pubkey)
+    Note over AdminAcc: Store admin public key
+    
+    Admin->>GlobalCfg: init_config_treasury(fee_bps, min_profit, max_retries)
+    Note over GlobalCfg: Store platform parameters
+    Admin->>Treasury: Create treasury vault
+    Note over Treasury: Initialize fee collection
+```
 
 ### Strategy Creation Flow
 
-![Strategy Creation Flow](https://mermaid.ink/img/pako:eNp1kc1OwzAQhF9l5VMvVd4gB4QOCAmJAxcuPqydrWvVsS3_ICHUd8d2oAKq9mTvfDM72h2UQUsiF-aAKM_w2XtoDBHstPUEHx6bPdTorVHwBdsJeK3BNuQJGdsRnHrwBD06h9CicwhGoyeEHoI26KBWRoJGqDpDFYiGHNgdJUlTlBIVkkStwTEGq1GCpEhTJEkOHUVHz0Ip04G16HtyEmp0ErrOoQSJToJEeYJvykio6VKCQV-BRKnvJIgzPubLLF885fP5Ml_P5-tVnq-zxXL5mK2Wy9VqscjX2UP2N7vJ7rP8Z_Z_ZrbDoJob9d_sgd2ouqE3Rbeob9U31ZX6rq5UV6puVNc3_S-UROPW?type=png)
+```mermaid
+sequenceDiagram
+    actor Admin
+    participant AdminAcc as Administrator Account
+    participant GlobalCfg as Global Config
+    participant Strategy as Strategy Vault
+    participant TokenAcc as Vault Token Account
+    
+    Admin->>Strategy: create_strategy(token_mint, risk_level)
+    Note over Strategy: Create strategy with risk profile
+    Admin->>TokenAcc: Create associated token account
+    Note over TokenAcc: Initialize token storage
+```
 
 ### User Deposit Flow
 
-![User Deposit Flow](https://mermaid.ink/img/pako:eNqFksFugzAMhl_F8mkS6gvkMKmHHSa12-XSy8YhgdJoEKMkVFXVdy9JWdWtW3Ow_X_-bSs-C2UNikyYrUVxgY-Dh8YgwU5ZR_DhsNlBjd5ZCR-wnYDXGmyDgZCxPcGpB0_Qo_MILTqPYJVDQnAIyqKFRlkJGqHqLFUgWvLgdpQkTVFKVEgSjRrPGKxGCZIiTZEkOXQUHT0LpWwPzuPQkZNQo5XQdR4lSHQSJMoTfFNWQkNRgkYnQWLQdxLEGR_zZZYvnvL5fJmv5_PVKs_X2WK5fMxWy-VqtVjkq-wh-5vdZPdZ_jP7PzPbYVDNjfpv9sBuVN3Qm6Jb1Lfqm-pKfVdXqitVN6rrm_4XqBLzJQ?type=png)
+```mermaid
+sequenceDiagram
+    actor User
+    participant UserToken as User Token Account
+    participant Depositor as Depositor Account
+    participant Strategy as Strategy Vault
+    participant VaultToken as Vault Token Account
+    
+    User->>Strategy: user_deposit(risk_level, amount)
+    Note over Strategy: Verify strategy is active
+    User->>VaultToken: Transfer tokens
+    Note over VaultToken: Receive user tokens
+    User->>Depositor: Create/update deposit record
+    Note over Depositor: Track user deposit
+    User->>Strategy: Update total deposits
+```
 
 ### User Withdrawal Flow
 
-![User Withdrawal Flow](https://mermaid.ink/img/pako:eNqFUsFugzAM_RXLJ0CoP5DDpB522NRul0svG4cESqNBjJJQVdXePSRlVbdu9cH2e_ZzrPgslDUoMmG2FsUFPg4eGoMEO2UdwYfDZgc1emclfMB2Al5rsA0GQsb2BKcePEGPziO06DyCVQ4JwSEoixYaZSVohKqzVIFoyYPbUZI0RSlRIUk0ajxjsBolSIo0RZLk0FF09CyUsj04j0NHTkKNVkLXeZQg0UmQKE_wTVkJDUUJGp0EiUHfSRBnfMyXWb54yufzZb6ez1erPF9ni-XyMVstl6vVYpGvsofsd3aT3Wf5z-z_zGyHQTU36r_ZA7tRdUNvim5R36pvqiv1XV2prlTdqK5v+l-oEvMl?type=png)
+```mermaid
+sequenceDiagram
+    actor User
+    participant UserToken as User Token Account
+    participant Depositor as Depositor Account
+    participant Strategy as Strategy Vault
+    participant VaultToken as Vault Token Account
+    
+    User->>Strategy: user_withdraw(risk_level, amount)
+    Note over Strategy: Verify not delegated
+    User->>Depositor: Update deposit balance
+    Note over Depositor: Reduce user deposit
+    Strategy->>UserToken: Transfer tokens
+    Note over UserToken: Receive withdrawn tokens
+    User->>Strategy: Update total deposits
+```
 
 ## Getting Started
 
@@ -114,7 +189,23 @@ await program.methods
 
 ## Future Extensions
 
-![Future Extensions](https://mermaid.ink/img/pako:eNp9ksFugzAMhl_F8mkS6gvkMKmHTZPa7XLpZeOQQGk0iFESqqrau5ekrOrWrT7Y_j__thWfhbIGRSbM1qK4wMfBQ2OQYKesI_hw2OygRu-shA_YTsBrDbbBQMjYnuDUgyfocRrQovMIVjkkBIegLFpolJWgEarOUgWiJQ9uR0nSFKVEhSTRqPGMwWqUICnSFEmSQ0fR0bNQyvbgPA4dOQk1Wgld51GCRCdBojzBN2UlNBQlaHQSJAZ9J0Gc8TFfZvniKZ_Pl_l6Pl-t8nydLZbLx2y1XK5Wi0W-yh6yv9lNdp_lP7P_M7MdBtXcqP9mD-xG1Q29KbpFfau-qa7Ud3WlulJ1o7q+6X8BqBLzJQ?type=png)
+```mermaid
+flowchart LR
+    Current["Current Platform"]
+    
+    Current --> Jupiter["Jupiter Swap Integration"]
+    Current --> Performance["Performance Tracking"]
+    Current --> Multi["Multi-token Strategies"]
+    
+    Jupiter --> RiskControls["Risk-Based Slippage Controls"]
+    Jupiter --> AutoSwap["Automated Swap Strategies"]
+    
+    Performance --> Analytics["Strategy Analytics"]
+    Performance --> Profit["Profit Distribution"]
+    
+    Multi --> Rebalance["Portfolio Rebalancing"]
+    Multi --> Diversify["Risk Diversification"]
+```
 
 - **Jupiter Swap Integration**: Add functionality to execute token swaps via Jupiter
 - **Performance Tracking**: Add metrics to track strategy performance over time
