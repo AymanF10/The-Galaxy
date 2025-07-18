@@ -1,54 +1,52 @@
 use anchor_lang::prelude::*;
-use crate::state::*;
+use crate::state::{Administrator, GlobalConfig, TreasuryVault};
 use crate::error::ErrorCode;
 
-/// Accounts required for initializing the administrator account
-/// Sets up the first admin who can perform privileged operations
+// Define the accounts needed for the admin initialization instruction
+// This sets up the initial administrator for the platform
 #[derive(Accounts)]
 pub struct AdminInfo<'info> {
-    /// The deployer who is creating the admin account
-    /// Pays for the transaction and account creation
+    // The deployer who is creating the admin account
+    // Pays for the transaction and account creation
     #[account(mut)]
     pub deployer: Signer<'info>,
 
-    /// The administrator account being initialized
-    /// Stores the list of authorized admin public keys
+    // The administrator account being created
+    // Stores the list of admin public keys
     #[account(
-        init,
-        payer = deployer,
-        space = 8 + Administrator::INIT_SPACE,
-        seeds = [b"administrators"],
-        bump,
+        init,  // Initialize a new account
+        payer = deployer,  // Deployer pays for the account creation
+        space = 8 + Administrator::INIT_SPACE,  // Allocate enough space for the account
+        seeds = [b"administrators"],  // PDA seed
+        bump,  // Store the bump in the context
     )]
     pub admin: Account<'info, Administrator>,
 
-    /// Required by Solana for creating new accounts
+    // Required by Solana for creating new accounts
     pub system_program: Program<'info, System>,
 }
 
-/// Accounts required for initializing the platform configuration
-/// Sets up global settings and the treasury vault
+// Define the accounts needed for the platform initialization instruction
+// This sets up the global configuration and treasury for the platform
 #[derive(Accounts)]
 pub struct Initialize<'info> {
-    /// The admin initializing the platform
-    /// Must be in the administrators list
-    #[account(
-        mut,
-        constraint = administrators.administrators.contains(&admin.key()) @ErrorCode::OnlyAdmin,
-    )]
+    // The admin initializing the platform
+    // Must be in the administrators list
+    #[account(mut)]
     pub admin: Signer<'info>,
 
-    /// The administrator account containing authorized admins
-    /// Used to verify the signer has admin privileges
+    // The administrator account containing authorized admins
+    // Used to verify the signer has admin privileges
     #[account(
         mut,
         seeds = [b"administrators"],
         bump = administrators.administrators_bump,
+        constraint = administrators.administrators.contains(&admin.key()) @ErrorCode::OnlyAdmin,
     )]
     pub administrators: Account<'info, Administrator>,
 
-    /// The global configuration account being initialized
-    /// Stores platform-wide parameters
+    // The global configuration account being created
+    // Stores platform-wide settings
     #[account(
         init,
         payer = admin,
@@ -58,62 +56,86 @@ pub struct Initialize<'info> {
     )]
     pub global_config: Account<'info, GlobalConfig>,
 
-    /// The treasury vault account being initialized
-    /// Manages platform profits and distributions
+    // The treasury account being created
+    // Collects and manages platform fees
     #[account(
         init,
         payer = admin,
         space = 8 + TreasuryVault::INIT_SPACE,
-        seeds = [b"treasury_vault"],
+        seeds = [b"treasury"],
         bump,
     )]
-    pub treasury_vault: Account<'info, TreasuryVault>,
+    pub treasury: Account<'info, TreasuryVault>,
 
-    /// Required by Solana for creating new accounts
+    // Required by Solana for creating new accounts
     pub system_program: Program<'info, System>,
 }
 
-/// Initialize the administrator account with the first admin
-/// This function must be called before other initialization steps
+// Implementation of the initialize_administrators instruction
+// This creates the administrator account with the first admin
 pub fn initialize_administrators(ctx: Context<AdminInfo>, admin_pubkey: Pubkey) -> Result<()> {
-    let administrator_info = &mut ctx.accounts.admin;
+    // Get a mutable reference to the administrator account
+    let admin_info = &mut ctx.accounts.admin;
     
-    if !administrator_info.administrators.contains (&admin_pubkey) {
-        administrator_info.administrators.push(admin_pubkey);
-        administrator_info.administrators_bump = ctx.bumps.admin;
-    }
+    // Initialize the administrators list with the provided admin public key
+    admin_info.administrators = vec![admin_pubkey];
+    
+    // Store the bump seed for future PDA verification
+    admin_info.administrators_bump = ctx.bumps.admin;
+    
+    // Log the successful initialization
+    msg!("Administrator account initialized with admin: {}", admin_pubkey);
     
     Ok(())
 }
 
-/// Initialize the global configuration and treasury vault
-/// Sets up platform parameters and creates the treasury account
-pub fn initialize_config_treasury(ctx: Context<Initialize>, fee_bps: u64, min_profit_threshold: u64, max_retries: u8) -> Result<()> {
+// Implementation of the initialize_config_treasury instruction
+// This creates the global configuration and treasury accounts
+pub fn initialize_config_treasury(
+    ctx: Context<Initialize>,
+    fee_bps: u64,
+    min_profit_threshold: u64,
+    max_retries: u8,
+) -> Result<()> {
+    // Validate the input parameters
+    // Ensure fee is within reasonable bounds (0-100%)
     require!(fee_bps <= 10000, ErrorCode::InvalidParameter);
+    
+    // Ensure max retries is not too high (to prevent excessive gas costs)
     require!(max_retries <= 3, ErrorCode::InvalidParameter);
     
-    let global_config = &mut ctx.accounts.global_config;
-    global_config.admin = ctx.accounts.admin.key();
-    global_config.fee_bps = fee_bps;
-    global_config.min_profit_threshold = min_profit_threshold;
-    global_config.max_retries = max_retries;
-    global_config.global_config_bump = ctx.bumps.global_config;
-
-    let treasury_vault_info = &mut ctx.accounts.treasury_vault;
-    treasury_vault_info.set_inner(TreasuryVault {
-        total_profits_secured: 0,
-        treasury_admin: ctx.accounts.admin.key(),// todo!() for now, one admin for all privileged actions
-        total_profits_distributed: 0,
-        last_distribution_time: 0,
-        treasury_vault_bump: ctx.bumps.treasury_vault
-    });
+    // Get mutable references to the accounts
+    let global_config_info = &mut ctx.accounts.global_config;
+    let treasury_info = &mut ctx.accounts.treasury;
     
-    emit!(InitializeEvent {
-        admin: ctx.accounts.admin.key(),
+    // Initialize the global configuration
+    global_config_info.fee_bps = fee_bps;
+    global_config_info.admin = ctx.accounts.admin.key();
+    global_config_info.min_profit_threshold = min_profit_threshold;
+    global_config_info.max_retries = max_retries;
+    global_config_info.global_config_bump = ctx.bumps.global_config;
+    
+    // Initialize the treasury
+    treasury_info.total_fees_collected = 0;
+    treasury_info.created_at = Clock::get()?.unix_timestamp;
+    treasury_info.last_withdrawal_time = 0;
+    treasury_info.total_withdrawn = 0;
+    treasury_info.authority = ctx.accounts.admin.key();
+    treasury_info.treasury_bump = ctx.bumps.treasury;
+    
+    // Calculate the treasury authority bump
+    // This is used for signing transactions on behalf of the treasury
+    let (_, treasury_authority_bump) = 
+        Pubkey::find_program_address(&[b"treasury_authority"], ctx.program_id);
+    treasury_info.treasury_authority_bump = treasury_authority_bump;
+    
+    // Log the successful initialization
+    msg!(
+        "Global config initialized with fee: {}bps, min profit: {}, max retries: {}",
         fee_bps,
         min_profit_threshold,
-        max_retries,
-    });
+        max_retries
+    );
     
     Ok(())
 }

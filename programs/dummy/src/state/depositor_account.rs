@@ -1,22 +1,25 @@
 use anchor_lang::prelude::*;
 
-/// Account tracking individual user deposits in the platform
-/// Maintains deposit history and balances for a specific user
+// Define the DepositorAccount account structure
+// This account tracks a user's deposits into a specific strategy vault
+// Each user has one depositor account per strategy they participate in
 #[account]
 #[derive(InitSpace)]
 pub struct DepositorAccount {
-    /// The public key of the depositor who owns this account
-    /// Used for verification and attribution of deposits
+    // The public key of the user who made the deposit
+    // This links the deposit to a specific wallet
     pub depositor: Pubkey,
     
-    /// Total amount of tokens deposited by this user
-    /// Tracks the user's total contribution to the strategy
+    // Total amount of tokens deposited by this user
+    // This is updated when the user deposits or withdraws
+    // Represents the user's current balance in the strategy
     pub total_amount_deposited: u64,
     
-    /// Timestamp of the user's most recent deposit
-    /// Useful for analytics and time-based features
+    // Timestamp of the user's last deposit
+    // Useful for tracking deposit history and calculating returns
     pub last_deposit_time: i64,
     
-    /// This account's bump seed for PDA verification
+    // Bump seed used to derive this PDA (Program Derived Address)
+    // Stored for verification in future transactions
     pub depositor_bump: u8,
 }

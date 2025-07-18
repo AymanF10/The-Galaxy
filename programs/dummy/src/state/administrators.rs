@@ -1,16 +1,16 @@
 use anchor_lang::prelude::*;
 
-
-/// Administrator account for platform governance
-/// Stores the list of admin public keys with privileged access
+// Define the Administrator account structure
+// This account keeps track of all admin public keys that have special privileges
 #[account]
 #[derive(InitSpace)]
 pub struct Administrator {
-    /// List of administrator public keys authorized to perform privileged operations
-    /// Limited to a maximum of 3 administrators for security and governance
-    #[max_len(3)]
+    // List of public keys that have admin privileges
+    // Admins can perform special operations like creating strategies and managing the platform
+    #[max_len(10)]  // Maximum of 10 admins allowed
     pub administrators: Vec<Pubkey>,
     
-    /// This account's bump seed for PDA verification
+    // Bump seed used to derive this PDA (Program Derived Address)
+    // Stored for verification in future transactions
     pub administrators_bump: u8,
 }

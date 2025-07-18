@@ -1,24 +1,24 @@
 use anchor_lang::prelude::*;
-use anchor_spl::{associated_token::AssociatedToken ,token_interface::{Mint, TokenAccount, TokenInterface}};
+use anchor_spl::{associated_token::AssociatedToken, token_interface::{Mint, TokenAccount, TokenInterface}};
 
 use crate::state::{GlobalConfig, StrategyVault, Administrator};
 use crate::error::ErrorCode;
 
-/// Accounts required for creating a new trading strategy
-/// Sets up a strategy vault with specific risk parameters
+// Define the accounts needed for creating a new trading strategy
+// This instruction sets up a strategy vault with specific risk parameters
 #[derive(Accounts)]
 #[instruction(risk_level: u8)]
 pub struct CreateStrategy<'info> {
-    /// The admin creating the strategy
-    /// Must be in the administrators list
+    // The admin creating the strategy
+    // Must be in the administrators list
     #[account(
         mut,
         constraint = admins.administrators.contains(&admin.key()) @ErrorCode::OnlyAdmin,
     )]
     pub admin: Signer<'info>,
 
-    /// The administrator account containing authorized admins
-    /// Used to verify the signer has admin privileges
+    // The administrator account containing authorized admins
+    // Used to verify the signer has admin privileges
     #[account(
         mut,
         seeds = [b"administrators"],
@@ -26,8 +26,8 @@ pub struct CreateStrategy<'info> {
     )]
     pub admins: Account<'info, Administrator>,
 
-    /// The global configuration account
-    /// Contains platform-wide settings
+    // The global configuration account
+    // Contains platform-wide settings
     #[account(
         seeds = [b"global_config"],
         bump = global_config.global_config_bump,
@@ -35,82 +35,94 @@ pub struct CreateStrategy<'info> {
     )]
     pub global_config: Account<'info, GlobalConfig>,
 
-    /// The token mint that will be used for this strategy
-    /// Determines which token can be deposited and traded
+    // The token mint that will be used for this strategy
+    // Determines which token can be deposited and traded
     pub deposit_token_mint: InterfaceAccount<'info, Mint>,
 
-    /// The strategy vault account being created
-    /// Stores strategy-specific parameters and state
+    // The strategy vault account being created
+    // Stores strategy-specific parameters and state
     #[account(
         init,
         payer = admin,
         space = 8 + StrategyVault::INIT_SPACE,
         seeds = [b"strategy_vault", deposit_token_mint.key().as_ref(), &risk_level.to_be_bytes()],
-        bump,// !note will be delegated to ER
+        bump,
     )]
     pub strategy_vault: Account<'info, StrategyVault>,
 
-    /// The token account owned by the strategy vault
-    /// Holds deposited tokens for trading
+    // The token account owned by the strategy vault
+    // Holds deposited tokens for trading
     #[account(
-        init,
+        init_if_needed,
         payer = admin,
         associated_token::mint = deposit_token_mint,
         associated_token::authority = strategy_vault,
     )]
     pub vault_token_account: InterfaceAccount<'info, TokenAccount>,
 
-    /// Required for token operations
+    // Required by Solana for creating new accounts
+    pub system_program: Program<'info, System>,
+    
+    // Required for token operations
     pub token_program: Interface<'info, TokenInterface>,
     
-    /// Required for creating associated token accounts
+    // Required for creating associated token accounts
     pub associated_token_program: Program<'info, AssociatedToken>,
-    
-    /// Required by Solana for creating new accounts
-    pub system_program: Program<'info, System>,
 }
 
-/// Initialize a new trading strategy with specified risk level
-/// Creates a strategy vault and associated token account
+// Implementation of the create_strategy instruction
+// This creates a new strategy vault with the specified risk level
 pub fn init_strategy(
     ctx: Context<CreateStrategy>,
     risk_level: u8,
 ) -> Result<()> {
+    // Validate the risk level
+    // Risk levels are typically 1 (low), 2 (medium), or 3 (high)
+    require!(risk_level > 0 && risk_level <= 3, ErrorCode::InvalidParameter);
     
+    // Get a mutable reference to the strategy vault account
     let strategy_vault_info = &mut ctx.accounts.strategy_vault;
-    strategy_vault_info.set_inner(StrategyVault {
+    
+    // Initialize the strategy vault with its parameters
+    strategy_vault_info.deposit_token_mint = ctx.accounts.deposit_token_mint.key();
+    strategy_vault_info.total_deposits = 0;
+    strategy_vault_info.created_at = Clock::get()?.unix_timestamp;
+    strategy_vault_info.risk_level = risk_level;
+    strategy_vault_info.is_active = true;
+    strategy_vault_info.is_delegated = false;
+    strategy_vault_info.strategy_vault_bump = ctx.bumps.strategy_vault;
+    
+    // Log the successful creation of the strategy vault
+    msg!(
+        "Strategy vault created for token {} with risk level {}",
+        ctx.accounts.deposit_token_mint.key(),
+        risk_level
+    );
+    
+    // Emit an event to record the strategy creation
+    emit!(CreateStrategyEvent {
+        admin: ctx.accounts.admin.key(),
         deposit_token_mint: ctx.accounts.deposit_token_mint.key(),
-        total_deposits: 0,
-        created_at: Clock::get()?.unix_timestamp,
         risk_level,
-        is_active: true,
-        is_delegated: false,
-        strategy_vault_bump: ctx.bumps.strategy_vault
-    });
-
-    emit!(StrategyCreatedEvent {
-        strategy_vault: ctx.accounts.strategy_vault.key(),
-        deposit_token_mint: ctx.accounts.deposit_token_mint.key(),
-        risk_level: risk_level,
-        created_at: Clock::get()?.unix_timestamp,
+        timestamp: Clock::get()?.unix_timestamp,
     });
     
     Ok(())
 }
 
-/// Event emitted when a new strategy is created
-/// Records the strategy parameters and creation time
+// Event emitted when a new strategy is created
+// Records strategy creation details for transparency and tracking
 #[event]
-pub struct StrategyCreatedEvent {
-    /// The public key of the created strategy vault
-    pub strategy_vault: Pubkey,
+pub struct CreateStrategyEvent {
+    // The admin who created the strategy
+    pub admin: Pubkey,
     
-    /// The token mint used for this strategy
+    // The token mint used for this strategy
     pub deposit_token_mint: Pubkey,
     
-    /// The risk level of the strategy
+    // The risk level of the strategy
     pub risk_level: u8,
     
-    /// Timestamp when the strategy was created
-    pub created_at: i64,
+    // Timestamp when the strategy was created
+    pub timestamp: i64,
 }
