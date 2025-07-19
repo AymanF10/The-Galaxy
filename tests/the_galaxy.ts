@@ -1,6 +1,6 @@
 import * as anchor from "@coral-xyz/anchor";
 import { BN, Program } from "@coral-xyz/anchor";
-import { Dummy } from "../target/types/dummy";
+import { the_galaxy } from "../target/types/the_galaxy";
 import { Connection, Keypair, PublicKey, LAMPORTS_PER_SOL, Transaction, SystemProgram } from "@solana/web3.js";
 import {
   createMint,
@@ -19,7 +19,7 @@ describe("Intra-Pool Arbitrage Platform", () => {
   const provider = anchor.AnchorProvider.env();
   anchor.setProvider(provider);
   
-  const program = anchor.workspace.dummy as Program<Dummy>;
+  const program = anchor.workspace.the_galaxy as Program<the_galaxy>;
 
   // Token setup
   let usdcTokenMint: PublicKey;

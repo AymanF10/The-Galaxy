@@ -1,12 +1,14 @@
-# DeFi Strategy Vault Platform
+# The Galaxy
 
-A Solana-based platform for managing risk-categorized DeFi strategy vaults. Users can deposit tokens into strategies with different risk profiles, and admins can manage these strategies.
+A Solana-based platform for managing risk-categorized DeFi strategy vaults with Jupiter swap integration. Users can deposit tokens into strategies with different risk profiles, and admins can manage these strategies and execute token swaps via Jupiter.
 
 ## Features
 
 - **Risk-Based Strategies**: Create vaults with different risk levels (conservative, moderate, aggressive)
 - **Token Deposits**: Users can deposit and withdraw tokens from strategy vaults
 - **Admin Controls**: Admin-only functions for platform management and strategy creation
+- **Jupiter Integration**: Execute token swaps via the Jupiter Aggregator protocol
+- **Risk-Based Slippage**: Automatically adjust swap slippage based on strategy risk level
 - **Security Focus**: Comprehensive error handling and secure account management
 
 ## Architecture
@@ -15,28 +17,36 @@ The project follows a modular architecture with clear separation of concerns:
 
 - **State Management**: Structured account types for storing on-chain data
 - **Instructions**: Well-defined instructions for user and admin interactions
-- **Security**: Access control and state protection mechanisms
+- **Jupiter Integration**: CPI-based swap functionality via Jupiter
+- **Security**: Multi-layered access control and state protection mechanisms
 
 ### Program Structure
 
 ```mermaid
 flowchart TD
-    Program["DeFi Strategy Vault Program"]
+    Program["The Galaxy Program"]
     Program --> Constants["Constants Module"]
     Program --> Error["Error Module"]
     Program --> Instructions["Instructions Module"]
     Program --> State["State Module"]
     
     Instructions --> Init["Initialize Instructions"]
-    Instructions --> Create["Create Strategy Instructions"]
+    Instructions --> StrategyMgmt["Strategy Management"]
     Instructions --> Deposit["User Deposit Instructions"]
     Instructions --> Withdraw["User Withdraw Instructions"]
+    Instructions --> Jupiter["Jupiter Swap Instructions"]
     
     State --> Admin["Administrator Account"]
     State --> Global["Global Config Account"]
     State --> Treasury["Treasury Vault Account"]
     State --> Strategy["Strategy Vault Account"]
     State --> Depositor["Depositor Account"]
+
+    StrategyMgmt --> Create["Create Strategy"]
+    StrategyMgmt --> Delegate["Delegate Strategy"]
+    
+    Jupiter --> Swap["Execute Swap"]
+    Jupiter --> RiskControls["Risk-Based Slippage"]
 ```
 
 ## Program Flows
@@ -60,20 +70,45 @@ sequenceDiagram
     Note over Treasury: Initialize fee collection
 ```
 
-### Strategy Creation Flow
+### Strategy Management Flow
 
 ```mermaid
 sequenceDiagram
     actor Admin
     participant AdminAcc as Administrator Account
-    participant GlobalCfg as Global Config
     participant Strategy as Strategy Vault
     participant TokenAcc as Vault Token Account
     
     Admin->>Strategy: create_strategy(token_mint, risk_level)
     Note over Strategy: Create strategy with risk profile
+    Note over Strategy: Set risk-based slippage limits
+    
     Admin->>TokenAcc: Create associated token account
     Note over TokenAcc: Initialize token storage
+    
+    Admin->>Strategy: delegate_strategy(true)
+    Note over Strategy: Enable strategy for trading
+```
+
+### Jupiter Swap Flow
+
+```mermaid
+sequenceDiagram
+    actor Admin
+    participant Strategy as Strategy Vault
+    participant Jupiter as Jupiter Program
+    participant InputToken as Input Token Account
+    participant OutputToken as Output Token Account
+    
+    Admin->>Jupiter: execute_swap(swap_data, slippage_bps)
+    Note over Jupiter: Check strategy delegation status
+    Note over Jupiter: Validate slippage against risk level
+    
+    Jupiter->>InputToken: Debit input tokens
+    Jupiter->>OutputToken: Credit output tokens
+    Jupiter->>Strategy: Update swap statistics
+    
+    Jupiter-->>Admin: Swap complete
 ```
 
 ### User Deposit Flow
@@ -159,6 +194,47 @@ await program.methods
   .rpc();
 ```
 
+### Delegating a Strategy for Trading
+
+```typescript
+await program.methods
+  .delegateStrategy(true) // Enable trading
+  .accounts({
+    admin: adminWallet.publicKey,
+    admins: adminsPDA,
+    globalConfig: globalConfigPDA,
+    strategyVault: strategyVaultPDA,
+    vaultTokenAccount: vaultTokenAccountPDA,
+    // ... other accounts
+  })
+  .rpc();
+```
+
+### Executing a Jupiter Swap
+
+```typescript
+// Get swap data from Jupiter SDK
+const swapData = await getJupiterSwapData(inputMint, outputMint, amount, slippage);
+
+await program.methods
+  .executeSwap(swapData, new BN(slippageBps))
+  .accounts({
+    admin: adminWallet.publicKey,
+    admins: adminsPDA,
+    inputMint: inputTokenMint,
+    outputMint: outputTokenMint,
+    inputMintProgram: TOKEN_PROGRAM_ID,
+    outputMintProgram: TOKEN_PROGRAM_ID,
+    strategyVault: strategyVaultPDA,
+    strategyInputTokenAccount: inputTokenAccount,
+    strategyOutputTokenAccount: outputTokenAccount,
+    jupiterProgram: jupiterProgramId,
+    // ... other accounts
+  })
+  .remainingAccounts(jupiterAccounts)
+  .rpc();
+```
+
 ### Depositing Tokens
 
 ```typescript
@@ -187,18 +263,29 @@ await program.methods
   .rpc();
 ```
 
+## Jupiter Integration
+
+The platform integrates with Jupiter Aggregator through Cross-Program Invocation (CPI) to enable efficient token swaps within strategy vaults:
+
+- **Risk-Based Slippage**: Each strategy has slippage limits based on its risk level
+- **Admin-Only Access**: Only authorized admins can execute swaps
+- **Delegation Control**: Strategies must be explicitly delegated for trading
+- **Swap Statistics**: Each strategy tracks swap counts and timestamps
+
+For detailed documentation on the Jupiter integration, see [DOCUMENTATION.md](./DOCUMENTATION.md).
+
 ## Future Extensions
 
 ```mermaid
 flowchart LR
     Current["Current Platform"]
     
-    Current --> Jupiter["Jupiter Swap Integration"]
+    Current --> JupiterAdv["Advanced Jupiter Features"]
     Current --> Performance["Performance Tracking"]
     Current --> Multi["Multi-token Strategies"]
     
-    Jupiter --> RiskControls["Risk-Based Slippage Controls"]
-    Jupiter --> AutoSwap["Automated Swap Strategies"]
+    JupiterAdv --> RouteOpt["Route Optimization"]
+    JupiterAdv --> AutoSwap["Automated Swap Strategies"]
     
     Performance --> Analytics["Strategy Analytics"]
     Performance --> Profit["Profit Distribution"]
@@ -207,7 +294,7 @@ flowchart LR
     Multi --> Diversify["Risk Diversification"]
 ```
 
-- **Jupiter Swap Integration**: Add functionality to execute token swaps via Jupiter
+- **Advanced Jupiter Features**: Implement route optimization and automated trading strategies
 - **Performance Tracking**: Add metrics to track strategy performance over time
 - **Multi-token Strategies**: Extend strategies to support multiple token types
 

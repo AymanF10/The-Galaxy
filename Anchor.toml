@@ -6,7 +6,7 @@ resolution = true
 skip-lint = false
 
 [programs.localnet]
-dummy = "94J1bQPCAyoujZzsiALWCH12UQYSJEfq6neJDtbNHfW6"
+the_galaxy = "94J1bQPCAyoujZzsiALWCH12UQYSJEfq6neJDtbNHfW6"
 
 [registry]
 url = "https://api.apr.dev"
